@@ -318,7 +318,7 @@ Row Level Security (RLS) controls which records users can access based on their 
 
 ### RLS Operations
 
-RLS supports five operations:
+RLS supports four operations, plus a legacy `write` key:
 
 | Operation | Description |
 |-----------|-------------|
@@ -326,7 +326,14 @@ RLS supports five operations:
 | `read` | Control who can view records |
 | `update` | Control who can modify records |
 | `delete` | Control who can remove records |
-| `write` | Shorthand for `create`, `update`, and `delete` combined |
+| `write` | Legacy. Applies to `update` and `delete` when those keys are missing. Never applies to `create` |
+
+An operation you leave out isn't blocked:
+
+- A missing `create` or `read` is open to all users.
+- A missing `update` or `delete` uses the `write` rule if there is one, then the `read` rule. With neither, it's open to all users.
+
+Set every operation explicitly. To lock one, set it to `false`.
 
 ### Permission Values
 
@@ -498,15 +505,16 @@ Field Level Security allows you to control access to individual fields within an
 
 ### FLS Operations
 
-FLS supports the same operations as entity-level RLS:
+FLS supports these operations:
 
 | Operation | Description |
 |-----------|-------------|
 | `create` | Control who can set this field when creating records |
 | `read` | Control who can view this field |
 | `update` | Control who can modify this field |
-| `delete` | Control who can clear this field |
-| `write` | Shorthand for `create`, `update`, and `delete` combined |
+| `write` | Shorthand for `create` and `update`. A `create` or `update` key takes priority |
+
+There is no field-level `delete`. Deleting removes the whole record, so a field-level `delete` rule set to `false` or a condition is rejected. Use the entity-level `rls.delete` instead.
 
 ### FLS Example
 
