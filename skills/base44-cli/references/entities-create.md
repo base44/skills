@@ -363,7 +363,9 @@ Every entity record has these built-in attributes available for RLS rules:
 | `id` | Unique record identifier |
 | `created_date` | Timestamp when record was created |
 | `updated_date` | Timestamp when record was last updated |
-| `created_by` | Email of the user who created the record |
+| `created_by_id` | ID of the user who created the record |
+
+Older apps also have `created_by`, the email of the user who created the record. Newer apps don't store or return it, so use `created_by_id` to identify a record's creator.
 
 ### Rule Types
 
@@ -372,7 +374,7 @@ There are two condition types you can use:
 **1. Entity-to-user comparison** - Compare record fields to the current user's values:
 ```jsonc
 {
-  "created_by": "{{user.email}}"
+  "created_by_id": "{{user.id}}"
 }
 ```
 
@@ -396,7 +398,7 @@ There are two condition types you can use:
 **Owner-only access:**
 ```jsonc
 {
-  "created_by": "{{user.email}}"
+  "created_by_id": "{{user.id}}"
 }
 ```
 
@@ -433,9 +435,9 @@ There are two condition types you can use:
   "required": ["title"],
   "rls": {
     "create": true,
-    "read": { "created_by": "{{user.email}}" },
-    "update": { "created_by": "{{user.email}}" },
-    "delete": { "created_by": "{{user.email}}" }
+    "read": { "created_by_id": "{{user.id}}" },
+    "update": { "created_by_id": "{{user.id}}" },
+    "delete": { "created_by_id": "{{user.id}}" }
   }
 }
 ```
@@ -459,9 +461,9 @@ There are two condition types you can use:
 {
   "rls": {
     "create": true,
-    "read": { "created_by": "{{user.email}}" },
-    "update": { "created_by": "{{user.email}}" },
-    "delete": { "created_by": "{{user.email}}" }
+    "read": { "created_by_id": "{{user.id}}" },
+    "update": { "created_by_id": "{{user.id}}" },
+    "delete": { "created_by_id": "{{user.id}}" }
   }
 }
 ```
@@ -472,8 +474,8 @@ There are two condition types you can use:
   "rls": {
     "create": { "user_condition": { "id": "{{user.id}}" } },
     "read": true,
-    "update": { "created_by": "{{user.email}}" },
-    "delete": { "created_by": "{{user.email}}" }
+    "update": { "created_by_id": "{{user.id}}" },
+    "delete": { "created_by_id": "{{user.id}}" }
   }
 }
 ```

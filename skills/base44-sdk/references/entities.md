@@ -541,7 +541,9 @@ interface ServerEntityFields {
   id: string;
   created_date: string;
   updated_date: string;
+  /** Creator's email, on older apps only. Newer apps don't store or return it, so use created_by_id. */
   created_by?: string | null;
+  /** ID of the user who created the record. */
   created_by_id?: string | null;
   is_sample?: boolean;
 }
