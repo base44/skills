@@ -37,9 +37,9 @@ Users see and manage only their own tasks.
   },
   "rls": {
     "create": true,
-    "read": { "created_by": "{{user.email}}" },
-    "update": { "created_by": "{{user.email}}" },
-    "delete": { "created_by": "{{user.email}}" }
+    "read": { "created_by_id": "{{user.id}}" },
+    "update": { "created_by_id": "{{user.id}}" },
+    "delete": { "created_by_id": "{{user.id}}" }
   }
 }
 ```
@@ -82,9 +82,9 @@ Users can only access their own profile.
   },
   "rls": {
     "create": true,
-    "read": { "created_by": "{{user.email}}" },
-    "update": { "created_by": "{{user.email}}" },
-    "delete": { "created_by": "{{user.email}}" }
+    "read": { "created_by_id": "{{user.id}}" },
+    "update": { "created_by_id": "{{user.id}}" },
+    "delete": { "created_by_id": "{{user.id}}" }
   }
 }
 ```
@@ -147,9 +147,9 @@ Users can only see records from their department.
   },
   "rls": {
     "create": true,
-    "read": { "created_by": "{{user.email}}" },
-    "update": { "created_by": "{{user.email}}" },
-    "delete": { "created_by": "{{user.email}}" }
+    "read": { "created_by_id": "{{user.id}}" },
+    "update": { "created_by_id": "{{user.id}}" },
+    "delete": { "created_by_id": "{{user.id}}" }
   }
 }
 ```
@@ -170,8 +170,8 @@ Anyone can read, only logged-in users can create/edit their own records.
   "rls": {
     "create": true,
     "read": true,
-    "update": { "created_by": "{{user.email}}" },
-    "delete": { "created_by": "{{user.email}}" }
+    "update": { "created_by_id": "{{user.id}}" },
+    "delete": { "created_by_id": "{{user.id}}" }
   }
 }
 ```
@@ -197,13 +197,13 @@ Combine multiple conditions using `$or`, `$and`, or `$nor`:
     "create": true,
     "read": {
       "$or": [
-        { "created_by": "{{user.email}}" },
+        { "created_by_id": "{{user.id}}" },
         { "user_condition": { "role": "admin" } }
       ]
     },
     "update": {
       "$or": [
-        { "created_by": "{{user.email}}" },
+        { "created_by_id": "{{user.id}}" },
         { "user_condition": { "role": "admin" } }
       ]
     },
@@ -285,7 +285,7 @@ Use `$in`, `$nin`, `$ne`, `$all` for comparing entity data fields:
         { "data.status": { "$ne": "draft" } },
         {
           "$or": [
-            { "created_by": "{{user.email}}" },
+            { "created_by_id": "{{user.id}}" },
             { "data.visibility": "public" }
           ]
         }
@@ -412,7 +412,7 @@ Use a combination of entity-level RLS and field-level security:
 
 | Data Type | Approach | Example |
 |-----------|----------|---------|
-| User-editable | Entity RLS: Owner-only | UserProfile with `created_by` check |
+| User-editable | Entity RLS: Owner-only | UserProfile with `created_by_id` check |
 | Sensitive fields | Field-level RLS | Salary field with HR role check |
 | Multi-role access | `$or` with user_condition | Admin OR Manager access |
 | Conditional access | Field operators | `$in`, `$ne` on data fields |
