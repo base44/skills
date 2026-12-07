@@ -11,7 +11,7 @@ CRUD operations on data models. Access via `base44.entities.EntityName.method()`
 - [Upsert](#upsert)
 - [User Entity](#user-entity)
 - [Service Role Access](#service-role-access)
-- [Permissions](#permissions)
+- [Permissions (RLS & FLS)](#permissions-rls--fls)
 
 ## Methods
 
