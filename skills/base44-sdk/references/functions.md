@@ -3,7 +3,7 @@
 Invoke custom backend functions via `base44.functions`.
 
 ## Contents
-- [Method](#method)
+- [Methods](#methods)
 - [Invoking Functions](#invoking-functions) (Frontend, File Upload, Service Role, REST API)
 - [Writing Backend Functions](#writing-backend-functions) (Basic, Service Role, Secrets, Errors)
 - [Setup Requirements](#setup-requirements)
