@@ -20,7 +20,7 @@ This command can run from a linked project, or outside a project when you pass `
 | `--level <level>` | Filter by log level: `info`, `warning`, `error`, `debug` | No |
 | `-n, --limit <n>` | Number of results to return. **No default** — the CLI sends a limit only when you pass one, and a value above 500 is clamped down to 500 | No |
 | `--order <order>` | Sort order: `asc` or `desc`. Only affects a **multi-function** fetch (it orders the client-side merge); ignored when reading a single function. Cannot be combined with `--follow` | No |
-| `--env <env>` | Which deployment to read logs from: `preview` (current draft) or `prod` (published). Default: `preview` | No |
+| `--env <env>` | Which deployment to read logs from: `preview` (current draft) or `prod` (published). Omit to read both | No |
 | `-f, --follow` | Stream new logs as they arrive instead of a one-shot fetch. Realtime (sub-second) where the stream is available; where it cannot be opened the CLI polls instead (~20-30s lag). Cannot be combined with `--since`, `--until` or `--order` | No |
 
 ## Examples
@@ -56,8 +56,11 @@ npx base44 logs --function send-email,process-payment -n 100 --order asc
 # Last 10 errors for a specific function
 npx base44 logs --function myFunction --level error --limit 10
 
-# Fetch logs from the published (prod) deployment instead of preview
+# Fetch logs from only the published (prod) deployment
 npx base44 logs --env prod
+
+# Fetch logs from only the current draft (preview) deployment
+npx base44 logs --env preview
 
 # Stream new logs live as they arrive (all functions)
 npx base44 logs --follow
@@ -76,7 +79,7 @@ npx base44 logs --follow --function my-function
 - There is **no default page size**. The CLI sends a limit only when you pass one, and a `--limit` above 500 is clamped down to 500 — so do not plan on paging further back by raising the number. What you get when you omit it is not a fixed number: the runtime decides, and it may cap you at 500 anyway. Pass `--limit` when the count matters to you.
 - `--order` is only honored for the client-side merge of several functions. The server does not read it, so it is inert on a single-function fetch — the entries come back newest-first regardless.
 - The `--since` and `--until` values accept an ISO datetime, or a relative shorthand (e.g. `1h`, `30m`, `2d`) measured back from now. ISO values without a timezone are normalized to UTC (appends `Z`).
-- `--env` defaults to `preview`. If `prod` returns no logs, the app may not have been published yet — try `--env preview` to see draft logs.
+- Omitting `--env` reads logs from **both** preview and prod. If `--env prod` returns no logs, the app may not have been published yet — try `--env preview` to see draft logs, or omit `--env` to see both.
 - **`No logs found matching the filters.` is ambiguous.** It means one of: the run has not been ingested yet (~20-30s; wait and re-run — *do not* change flags), there is no function by that name, or a `--function` filter dropped unstamped rows from a legacy per-function deployment. It never means "the app is healthy".
 - `--follow` streams logs indefinitely (oldest to newest) instead of a single fetch; it's incompatible with `--since`, `--until` and `--order`. A stream that is lost and cannot be re-established ends the command with an error rather than dropping to polling. See [Following logs live](#following-logs-live).
 - Pass the global `--json` flag to emit each log entry as JSON instead of the human-readable format.

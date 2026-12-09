@@ -212,11 +212,26 @@ For file/blob data:
 }
 ```
 
+### Null and Union Types
+
+A field can accept more than one type by setting `type` to an array. This is commonly used to make a field nullable:
+
+```jsonc
+{
+  "manager_id": {
+    "type": ["string", "null"],
+    "description": "ID of the user's manager, or null if they have none"
+  }
+}
+```
+
+A value is valid if it matches any type in the array. `"null"` is itself a valid `type` on its own (the value must be exactly `null`).
+
 ## Field Properties
 
 | Property      | Description                                                                              |
 | ------------- | ---------------------------------------------------------------------------------------- |
-| `type`        | Data type: `string`, `number`, `integer`, `boolean`, `array`, `object`, `binary`         |
+| `type`        | Data type: `string`, `number`, `integer`, `boolean`, `array`, `object`, `binary`, `null`. Can also be an array of these to accept a union of types (e.g. `["string", "null"]`) |
 | `description` | Human-readable description of the field                                                  |
 | `enum`        | Array of allowed values (for strings)                                                    |
 | `enumNames`   | Human-readable labels for enum values (same order as `enum`)                             |
@@ -553,6 +568,8 @@ In this example, only users with the `hr` role can read or update the `salary` f
 - If no field-level RLS is defined, the field inherits the entity-level RLS rules
 - FLS rules follow the same condition format as entity-level RLS
 - Use FLS for sensitive fields like salary, SSN, or internal notes
+- `rls` can also be set on a nested property (inside an `object` field's `properties`), not just a top-level field. A write to a nested path is checked against the closest ancestor that has an `rls` rule: the nested field's own rule if it has one, otherwise the nearest parent field's rule
+- On `create`/`update`, if any field you're actually changing fails its `rls` check, the **entire request is rejected** — it's not just that field silently dropped. Fields left unchanged (same value as before) are never checked, even if they're protected. This doesn't affect `read`: a denied field is still just omitted from the response
 
 ## Pushing Entities
 

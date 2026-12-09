@@ -30,10 +30,11 @@ Site opened at https://my-app.base44.app
 
 - Must be run from a linked Base44 project directory
 - Must be authenticated (run `npx base44 login` first)
-- Site must have been deployed at least once
+- Site must have been deployed at least once — otherwise the command fails with an app-not-published error
 
 ## Notes
 
 - The command will not open a browser in CI environments (when `process.env.CI` is set)
 - Use this command to quickly view your deployed site
 - The site URL is also displayed after deploying with `base44 site deploy` or `base44 deploy`
+- If the app has never been published, the command fails instead of opening a browser — deploy the site first with `base44 site deploy` or `base44 deploy`
