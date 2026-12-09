@@ -4,7 +4,7 @@ description: "The base44 CLI is used for EVERYTHING related to base44 projects: 
 metadata:
   sourcePackage:
     name: base44
-    version: 0.1.7
+    version: 0.3.12
 ---
 
 # Base44 CLI
@@ -241,6 +241,18 @@ npx base44 connectors list-available --json
 npx base44 logs --app-id app_123 --json
 ```
 
+## Global `--branch` Option
+
+The CLI has a global, repeatable `--branch <name>` option that targets an app branch by exact name instead of `main`. It is only accepted by commands that support it — the `sandbox` commands and `sessions import` — and is rejected with an error on every other command. Find available branch names with `base44 branches list` ([branches.md](references/branches.md)).
+
+```bash
+# Read a file from a specific branch's sandbox
+npx base44 sandbox read --app-id app_123 --branch feature-login src/App.jsx
+
+# Import a session onto more than one branch (repeat the flag)
+npx base44 sessions import --current --branch feature-a --branch feature-b
+```
+
 ## Available Commands
 
 ### Authentication
@@ -261,6 +273,7 @@ npx base44 logs --app-id app_123 --json
 | `base44 eject` | Download the code for an existing Base44 project | [eject.md](references/eject.md) |
 | `base44 dashboard open` | Open the app dashboard in your browser | [dashboard.md](references/dashboard.md) |
 | `base44 visibility <level>` | Set the app's visibility on the server (`public`, `private`, or `workspace`) | [visibility.md](references/visibility.md) |
+| `base44 branches list` | List an app's branch names, for use with the global `--branch <name>` option | [branches.md](references/branches.md) |
 
 ### Workspace Management
 
@@ -283,8 +296,10 @@ Workspaces (a.k.a. organizations) group apps under shared membership. By default
 
 | Command | Description | Reference |
 |---------|-------------|-----------|
-| `base44 build` | Build the site with its app id injected — use instead of a bare `npm run build` | — |
+| `base44 build` | Build the site with its app id injected — use instead of a bare `npm run build` | [build.md](references/build.md) |
 | `base44 deploy` | Deploy all resources (entities, functions, actors, agents, agent skills, connectors, auth config, and site); asks whether to build first, or pass `--build` / `--no-build` | [deploy.md](references/deploy.md) |
+
+**Experimental, not enabled by default:** this CLI version also ships a `base44 publish` command and a `base44 versions` group (`versions create`, `versions deploy <version-id>`) that record immutable, commit-addressed "versions" and point an environment at one — the mechanism a rollback would use. They're registered only behind an internal `BASE44_VERSIONS_API` environment gate and are otherwise unknown commands. Don't suggest them for a normal workflow — use `base44 deploy` / `base44 site deploy --git-hash` instead — unless the user's environment specifically has that gate set.
 
 ### Entity Management
 
@@ -543,6 +558,14 @@ Run one-off scripts against your app with the Base44 SDK pre-authenticated. Use 
 |---------|-------------|-----------|
 | `base44 exec` | Run a script (via stdin) with the Base44 SDK pre-authenticated | [exec.md](references/exec.md) |
 
+### Session Import
+
+Move a Claude Code or Codex session's conversation into Base Code, so it can be continued there.
+
+| Command | Description | Reference |
+|---------|-------------|-----------|
+| `base44 sessions import [session-link]` | Import the current session, a `claude.ai` session link, or a session file, into Base Code | [sessions-import.md](references/sessions-import.md) |
+
 ### Type Generation
 
 | Command | Description | Reference |
@@ -557,10 +580,12 @@ Run one-off scripts against your app with the Base44 SDK pre-authenticated. Use 
 
 | Command              | Description                               | Reference                                   |
 | -------------------- | ----------------------------------------- | ------------------------------------------- |
-| `base44 site deploy` | Deploy built site files to Base44 hosting | [site-deploy.md](references/site-deploy.md) |
-| `base44 site open`   | Open the deployed site in your browser    | [site-open.md](references/site-open.md)     |
+| `base44 site deploy`  | Deploy built site files to Base44 hosting | [site-deploy.md](references/site-deploy.md) |
+| `base44 site open`    | Open the deployed site in your browser    | [site-open.md](references/site-open.md)     |
+| `base44 site install` | Install the site's dependencies with its configured command | [site-install.md](references/site-install.md) |
+| `base44 site dev`     | Run the site's dev server, with no local backend (for sandboxed environments) | [site-dev.md](references/site-dev.md) |
 
-**SPA only**: Base44 hosting supports Single Page Applications with a single `index.html` entry point. All routes are served from `index.html` (client-side routing).
+**SPA only** (`site deploy` without `--git-hash`): Base44 hosting supports Single Page Applications with a single `index.html` entry point. All routes are served from `index.html` (client-side routing).
 
 ### Any Other API Operation
 

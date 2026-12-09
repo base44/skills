@@ -364,6 +364,33 @@ Control access to specific fields within an entity.
 }
 ```
 
+### Nested Field Rule
+
+`rls` can be set on a nested property, not just a top-level field. A write is checked against the closest ancestor that declares a rule:
+
+```jsonc
+{
+  "name": "Employee",
+  "type": "object",
+  "properties": {
+    "contact": {
+      "type": "object",
+      "properties": {
+        "ssn": {
+          "type": "string",
+          "rls": {
+            "write": { "user_condition": { "role": "hr" } }
+          }
+        },
+        "phone": { "type": "string" }
+      }
+    }
+  }
+}
+```
+
+Here, only `hr` can set or change `contact.ssn`. `contact.phone` has no `rls` of its own and `contact` itself has none either, so it isn't restricted by field-level security. Changing an entity's `contact.ssn` while leaving its value identical doesn't trigger the rule; changing it to a new value does, and if the check fails the whole create/update is rejected.
+
 ---
 
 ## Complex Patterns (Dashboard UI or Backend)
