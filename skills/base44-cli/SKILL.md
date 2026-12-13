@@ -300,7 +300,7 @@ Workspaces (a.k.a. organizations) group apps under shared membership. By default
 
 ALWAYS follow this exact structure when creating entity files:
 
-**File naming:** `base44/entities/{kebab-case-name}.jsonc` (e.g., `team-member.jsonc` for `TeamMember`)
+**File naming:** the `name` field defines the entity, not the file name. Kebab-case is the convention (`team-member.jsonc` for `TeamMember`), but `TeamMember.jsonc` works too; keep the project's existing style.
 
 **Schema template:**
 ```jsonc
@@ -753,7 +753,7 @@ Most commands require authentication. If you're not logged in, the CLI will auto
 | --------------------------- | ----------------------------------------------------------------------------------- |
 | Not authenticated           | Run `npx base44 login` first                                                        |
 | No entities found           | Ensure entities exist in `base44/entities/` directory                               |
-| Entity not recognized       | Ensure file uses kebab-case naming (e.g., `team-member.jsonc` not `TeamMember.jsonc`) |
+| Entity not recognized       | Ensure the file is directly in `base44/entities/`, ends in `.json`/`.jsonc`, and has a `name` field |
 | No functions found          | Ensure functions exist in `base44/functions/` with `entry.ts` or `entry.js`   |
 | No actors found             | Ensure actors exist as `base44/actors/<ActorName>/entry.ts` (never directly in `base44/actors/`) |
 | Invalid actor name          | Actor names must match `[A-Za-z_][A-Za-z0-9_]*` (no `/`, `-`, `.` or `:`), avoid JS reserved words, and cannot be nested. Caught locally, before any upload |

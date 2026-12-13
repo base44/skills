@@ -2,9 +2,11 @@
 
 Base44 entities are defined locally in your project and then pushed to the Base44 backend.
 
-## Critical: File Naming
+## File Naming
 
-Entity files MUST use kebab-case naming: `{kebab-case-name}.jsonc`
+The entity's name is the `name` field inside the file, not the file name: the CLI reads every `.json`/`.jsonc` file in `base44/entities/` and keys it by `name`. Any file name works (`task.jsonc` and `Task.jsonc` both define `Task`); two files with the same `name` are an error.
+
+This skill uses kebab-case file names as a convention:
 
 | Entity Name | File Name |
 |-------------|-----------|
@@ -12,7 +14,7 @@ Entity files MUST use kebab-case naming: `{kebab-case-name}.jsonc`
 | `TeamMember` | `team-member.jsonc` |
 | `ActivityLog` | `activity-log.jsonc` |
 
-WRONG: `TeamMember.jsonc`, `teamMember.jsonc`
+Keep whatever convention the project already uses.
 RIGHT: `team-member.jsonc`
 
 ## Table of Contents
@@ -290,7 +292,7 @@ Here's a complete entity definition for a Task:
   - Must match pattern: `/^[a-zA-Z0-9]+$/`
   - Valid: `Task`, `TeamMember`, `Order123`
   - Invalid: `Team_Member`, `Team-Member`, `Team Member`
-- **File name**: Use kebab-case matching the entity (e.g., `task.jsonc`, `team-member.jsonc`, `activity-log.jsonc`)
+- **File name**: Any name works (the `name` field defines the entity); kebab-case is the convention here (e.g., `task.jsonc`, `team-member.jsonc`)
 - **Field names**: Use snake_case (e.g., `board_id`, `user_email`, `due_date`)
 
 ## Relationships Between Entities
