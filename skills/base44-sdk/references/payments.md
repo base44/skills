@@ -265,20 +265,25 @@ Deno.serve(async (req) => {
 
 Pass `attribution` so the purchase the platform reports to the app's ad platforms is matched to the ad the buyer clicked. Every field is optional, and a value in the wrong format is rejected. The browser has the values, so it sends them to the backend function that calls `createCheckout`.
 
-- **Meta:** `fbp` and `fbc` are the buyer's `_fbp` and `_fbc` cookies. `client_user_agent` and `client_ip_address` improve matching.
+- **Meta:** read the click with `window.__b44MetaCtx?.()`. The platform adds this function to the pages of apps with Meta enrolled. It returns the buyer's `_fbp` and `_fbc` cookies as `fbp` and `fbc`, or `{}`. Pass only those two keys. `client_user_agent` and `client_ip_address` improve matching.
 - **Google Ads:** read the click with `window.__b44GadsCtx?.()`. The platform adds this function to the pages of apps whose Google Ads it manages. It returns the visitor's `gclid`, `gbraid` or `wbraid` and their `ad_user_data` consent, or `{}`. Pass those keys and an `order_id`. Without `order_id`, or when `ad_user_data` is `'denied'`, nothing is reported to Google Ads.
 - **One order id:** `order_id` must be the same value the app's Google Ads purchase tag sends as `transaction_id`, so Google counts the sale once. Save it on the order and have the tag read it there. Keep the tag: the platform's report doesn't replace it, and a different id counts every sale twice.
 
 ```javascript
-// Page: send the Google Ads click with the order
-await base44.functions.invoke('create-checkout', { orderId, googleAds: window.__b44GadsCtx?.() || {} });
+// Page: send the ad clicks with the order
+await base44.functions.invoke('create-checkout', {
+  orderId,
+  meta: window.__b44MetaCtx?.() || {},
+  googleAds: window.__b44GadsCtx?.() || {},
+});
 
 // Backend function: only these keys, and the order's own id
+const { fbp, fbc } = meta ?? {};
 const { gclid, gbraid, wbraid, ad_user_data } = googleAds ?? {};
 const checkout = await base44.asServiceRole.payments.createCheckout({
   items,
   success_path: '/thank-you',
-  attribution: { gclid, gbraid, wbraid, ad_user_data, order_id: order.id },
+  attribution: { fbp, fbc, gclid, gbraid, wbraid, ad_user_data, order_id: order.id },
 });
 ```
 
@@ -539,9 +544,9 @@ interface CreateCheckoutParams {
 
 /** Ad-click match keys for one checkout. Every field is optional. */
 interface CheckoutAttribution {
-  /** Meta browser ID, the `_fbp` cookie. */
+  /** Meta browser ID, the `_fbp` cookie, from `window.__b44MetaCtx?.()`. */
   fbp?: string;
-  /** Meta click ID, the `_fbc` cookie. */
+  /** Meta click ID, the `_fbc` cookie, from `window.__b44MetaCtx?.()`. */
   fbc?: string;
   /** Buyer's public IP address. Never read from the request. */
   client_ip_address?: string;
