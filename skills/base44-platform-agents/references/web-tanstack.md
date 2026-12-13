@@ -126,7 +126,7 @@ import { requireUser } from "@/lib/auth-middleware";
 
 export const chatWithAssistant = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ messages: z.array(z.any()).max(40) }))
+  .validator(z.object({ threadId: z.string().max(100), messages: z.array(z.any()).max(40) }))
   .handler(({ data, context }) => {
     const base44 = context.getBase44();
     const listOrders = toolDefinition({
@@ -137,6 +137,7 @@ export const chatWithAssistant = createServerFn({ method: "POST" })
 
     return chat({
       adapter: gatewayModel(base44),
+      threadId: data.threadId,
       messages: data.messages,
       systemPrompts: ["You help customers with their orders."],
       tools: [listOrders],
@@ -151,13 +152,15 @@ import { useChat } from "@tanstack/ai-react";
 import { chatWithAssistant } from "@/lib/chat";
 
 const { messages, sendMessage, isLoading } = useChat({
+  threadId: "assistant", // required: a stable id per conversation, e.g. the conversation record's id
   // send only the recent history: the server caps it, and a long chat would otherwise fail every turn
-  fetcher: ({ messages }, { signal }) => chatWithAssistant({ data: { messages: messages.slice(-40) }, signal }),
+  fetcher: ({ threadId, messages }, { signal }) =>
+    chatWithAssistant({ data: { threadId, messages: messages.slice(-40) }, signal }),
 });
 // each message is { id, role, parts }: render part.content where part.type === "text"
 ```
 
-Without a chat (a background reviewer, a classifier), run the loop in a server function guarded by `.middleware([requireUser])`: `await chat({ adapter, messages, tools, agentLoopStrategy, stream: false })` returns the final text, or pass `outputSchema` (a zod schema) instead of `stream: false` for typed JSON.
+Without a chat (a background reviewer, a classifier), run the loop in a server function guarded by `.middleware([requireUser])`: pass `outputSchema` (a zod schema) and `await chat({ adapter, threadId, messages, tools, agentLoopStrategy, outputSchema })` returns the parsed object, e.g. `z.object({ summary: z.string() })` for free text. Use `outputSchema`, never `stream: false`: its result shape differs between TanStack AI versions. Every `chat()` call and every `useChat` needs a non-empty `threadId` (a stable id for the conversation or job) or it throws.
 
 Images: pass an image part in a message's `content`: `[{ type: "text", content: "Review this receipt" }, { type: "image", source: { type: "url", value: receipt.image_url } }]`.
 
