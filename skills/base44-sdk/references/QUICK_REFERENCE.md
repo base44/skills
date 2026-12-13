@@ -116,7 +116,7 @@ listPurchases({checkout_id?, subscription_id?, limit?, cursor?}?) → Promise<{i
 
 **Backend (`base44.asServiceRole.payments.*`)** — only place checkouts can be created:
 ```
-createCheckout({items, currency?, success_path, cancel_path?, buyer?, metadata?, idempotency_key?, presentation?, shipping?}) → Promise<CreateCheckoutResult>
+createCheckout({items, currency?, success_path, cancel_path?, buyer?, metadata?, idempotency_key?, presentation?, shipping?, billing?, tax?, discount?, attribution?}) → Promise<CreateCheckoutResult>  # attribution: ad-click keys for Meta/Google Ads reporting
 listPurchases({..., buyer_email?}?) → Promise<ListPurchasesResult>    # any buyer, includes metadata
 refund({payment_id, amount, idempotency_key}) → Promise<RefundResult>
 cancelSubscription(subscriptionId, {at_period_end?}?) / pauseSubscription(subscriptionId) / resumeSubscription(subscriptionId) → Promise<SubscriptionResult>
