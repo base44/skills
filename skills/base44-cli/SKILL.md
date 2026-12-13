@@ -141,7 +141,7 @@ my-app/
 └── vite.config.js               # Or your framework's config
 ```
 
-**Full-stack apps from the default `tanstack-start` template** keep the same `base44/` folder but are TanStack Start projects: no `index.html` and no `base44/functions/` — pages are files in `src/routes/`, server code is server functions (`src/lib/server-fns.js`) and server routes (`src/routes/api/*.js`) that call Base44 through `context.getBase44()`. The layout is in [create.md](references/create.md#the-tanstack-start-template); the app's own `AGENTS.md` and the TanStack references of the `base44-platform-*` skills hold the conventions.
+**Full-stack apps from the default `tanstack-start` template** keep the same `base44/` folder but are TanStack Start projects: no `index.html` and no `base44/functions/` — pages are files in `src/routes/`, server code is server functions (`src/lib/server-fns.js`) and server routes (`src/routes/api/*.js`) that call Base44 through `context.getBase44()`. The layout is in [create.md](references/create.md#the-tanstack-start-template); the app's own `AGENTS.md` and the TanStack references of the `base44-platform-*` skills hold the conventions. The `base44-platform-*` skills are written for the builder's cloud sandbox; in a CLI project the app's `AGENTS.md` wins where they differ. Nothing is auto-committed, synced or checkpointed (resources go live with `base44 deploy` or `base44 entities push`), the template ships no MFA screens (`MfaPage`, `MfaFlow`, `@/lib/authMfa`), so don't create them, and it needs auth routes only when the user asks for custom sign-in pages.
 
 **Key files:**
 - `base44/config.jsonc` - Project name, description, site build settings
