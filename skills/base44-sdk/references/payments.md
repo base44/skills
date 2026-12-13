@@ -218,6 +218,10 @@ After creating: for a redirect checkout, send the buyer to `redirect_url`; for a
 | `params.idempotency_key` | `string` | Makes retries return the same checkout instead of creating another, 1–200 chars. Not supported for Base44 Payments or PayPal subscriptions | No |
 | `params.presentation` | `"redirect" \| "embedded"` | How the buyer pays. Defaults to `'redirect'`. PayPal apps must pass `'embedded'`. Base44 Payments supports `'embedded'` for one-time payments only, and rejects it for subscriptions with `presentation_not_supported` | No |
 | `params.shipping` | `CheckoutShipping` | Shipping address/fee. Allowed only when at least one item is `shippable`. Supported for PayPal one-time checkouts and Base44 Payments embedded checkouts; other providers/subscriptions reject with `invalid_request` | No |
+| `params.billing` | `CheckoutBilling` | Buyer's billing address. Supported only for Base44 Payments embedded checkouts; other providers reject with `invalid_request` | No |
+| `params.tax` | `number` | Tax, integer in minor units, added to the total. Must be ≥ 0. Supported only for Base44 Payments embedded checkouts; other providers reject with `invalid_request` | No |
+| `params.discount` | `number` | Discount, integer in minor units, subtracted from the total. Must be ≥ 0 and less than the items' total (plus shipping/tax for Base44 Payments). Supported for PayPal one-time checkouts and Base44 Payments embedded checkouts; other providers/subscriptions reject with `invalid_request` | No |
+| `params.attribution` | `CheckoutAttribution` | Ad-click match keys for the buyer, kept with the checkout and sent with the purchase the platform reports to Meta and Google Ads | No |
 
 **Returns:** `Promise<CreateCheckoutResult>` — exactly one of `redirect_url` and `embedded` is set, depending on `presentation`.
 
@@ -259,6 +263,39 @@ Deno.serve(async (req) => {
 ```
 
 > Compute shipping fees in a backend function, never in the browser. If the fee depends on the address, collect the address in your app and pass it in `shipping.address` — PayPal then shows that address to the buyer locked. If the fee doesn't depend on the address, pass only `shipping.amount` and let PayPal ask the buyer.
+
+> Compute `tax` and `discount` in a backend function, never in the browser. Base44 Payments' checkout doesn't always show an order or charge breakdown, and a card payment shows none at all, so surface the tax and discount in your own app's UI.
+
+**Ad-click attribution:** Pass `attribution` to match the sale to the ad click that drove it, so the platform's purchase report to Meta and Google Ads is matched to the click. Read the values in the browser with the functions the platform adds to the app's pages, then forward them to the backend function that creates the checkout:
+- Meta: `window.__b44MetaCtx?.()` returns `{ fbp, fbc }` from the visitor's `_fbp`/`_fbc` cookies, on apps with Meta enrolled.
+- Google Ads: `window.__b44GadsCtx?.()` returns `{ gclid, gbraid, wbraid, ad_user_data }`, on apps whose Google Ads the platform manages. Pass those keys together with an `order_id` so Google counts the sale once.
+
+Both helpers return `{}` when there's nothing to send, and the `?.` keeps the call safe on a page where they're not injected.
+
+```javascript
+// Browser: send the ad clicks with the order
+await base44.functions.invoke('create-checkout', {
+  orderId,
+  meta: window.__b44MetaCtx?.() || {},
+  googleAds: window.__b44GadsCtx?.() || {},
+});
+
+// Backend function: pass only the expected keys, and the order's own ID
+Deno.serve(async (req) => {
+  const base44 = createClientFromRequest(req);
+  const { orderId, meta, googleAds } = await req.json();
+  const { fbp, fbc } = meta ?? {};
+  const { gclid, gbraid, wbraid, ad_user_data } = googleAds ?? {};
+  const checkout = await base44.asServiceRole.payments.createCheckout({
+    items,
+    success_path: '/thank-you',
+    attribution: { fbp, fbc, gclid, gbraid, wbraid, ad_user_data, order_id: orderId },
+  });
+  return Response.json({ url: checkout.redirect_url });
+});
+```
+
+> Save the `order_id` you send on your own order record, and keep your Google Ads purchase tag in place — the platform's report doesn't replace it. Sending a different ID through the tag than through `attribution.order_id` counts the sale twice.
 
 ### completeCheckout(checkoutId)
 
@@ -498,6 +535,37 @@ interface CheckoutShipping {
   amount?: number;
 }
 
+/** Billing address for a checkout. Base44 Payments embedded checkouts only. */
+interface CheckoutBilling {
+  address: ShippingAddress;
+}
+
+/**
+ * Ad-click match keys for one checkout, read from `window.__b44MetaCtx?.()` and `window.__b44GadsCtx?.()` in the
+ * browser. The platform keeps them with the checkout and adds them to the purchase it reports to Meta and Google Ads.
+ * Every field is optional, and a value in the wrong format is rejected.
+ */
+interface CheckoutAttribution {
+  /** Meta browser ID, the `_fbp` cookie. */
+  fbp?: string;
+  /** Meta click ID, the `_fbc` cookie or one built from the landing page's `fbclid`. */
+  fbc?: string;
+  /** Buyer's public IP address. Never read from the request — pass it only when your app has it. */
+  client_ip_address?: string;
+  /** Buyer's browser user agent, up to 512 characters. */
+  client_user_agent?: string;
+  /** Google Ads click ID, the `gclid` landing page parameter. */
+  gclid?: string;
+  /** Google Ads click ID for iOS app-to-web clicks, the `gbraid` landing page parameter. */
+  gbraid?: string;
+  /** Google Ads click ID for iOS web-to-app clicks, the `wbraid` landing page parameter. */
+  wbraid?: string;
+  /** Your app's own order ID, 1-64 characters, no spaces. Send the same value as your Google Ads purchase tag's `transaction_id` so Google counts the sale once. */
+  order_id?: string;
+  /** Buyer's Google ad_user_data consent. The platform reports nothing to Google Ads when 'denied'. */
+  ad_user_data?: "granted" | "denied";
+}
+
 /** How the buyer pays: 'redirect' (hosted page) or 'embedded' (mountCheckout()). */
 type CheckoutPresentation = "redirect" | "embedded";
 
@@ -512,6 +580,14 @@ interface CreateCheckoutParams {
   idempotency_key?: string;
   presentation?: CheckoutPresentation;
   shipping?: CheckoutShipping;
+  /** Base44 Payments embedded checkouts only. */
+  billing?: CheckoutBilling;
+  /** Integer in minor units, must be >= 0. Base44 Payments embedded checkouts only. */
+  tax?: number;
+  /** Integer in minor units, must be >= 0 and less than the total. PayPal one-time checkouts and Base44 Payments embedded checkouts only. */
+  discount?: number;
+  /** Ad-click match keys sent with the purchase the platform reports to Meta and Google Ads. */
+  attribution?: CheckoutAttribution;
 }
 
 /** Data Stripe Embedded Checkout needs to render. */
