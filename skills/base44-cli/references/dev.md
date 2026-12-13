@@ -45,7 +45,7 @@ Server functions and server routes build their Base44 client from the platform's
 - Verify a change by loading the page through the front door (pages are server-rendered, so a broken loader fails the HTML request), submitting its forms, and `curl`-ing any server route you added.
 - The local backend starts empty and is seeded with your CLI account as an admin user.
 
-**Private or workspace apps:** a page load without a session redirects to the CLI's own `/login` page ("Continue as <your account>"), which signs you in and keeps the session in a cookie, so server-rendered pages act as you. Public apps handle `/login` themselves.
+**Private or workspace apps:** a page load without a session redirects to the CLI's own `/login` page ("Continue as <your account>"), which signs you in and keeps the session in a cookie, so server-rendered pages act as you. A public app is never gated; if it has no `/login` page of its own (the `tanstack-start` template has none), the CLI serves the same sign-in page there, so `navigateToLogin()` works locally. Local data lives in memory: restarting `base44 dev` or editing an entity file clears it.
 
 ## Frontend + Backend Behavior
 
