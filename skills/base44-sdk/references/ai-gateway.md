@@ -12,7 +12,7 @@ library. Two providers sit behind it:
 
 | Provider | Endpoints | Client |
 |----------|-----------|--------|
-| `openai` (default) | Chat Completions, `/images/generations`, `/images/edits`, `/videos`, `/audio/speech` | Any OpenAI-compatible client (the `openai` SDK, Vercel AI SDK, TanStack AI, …) |
+| `openai` (default) | Chat Completions, `/images/generations`, `/images/edits`, `/videos`, `/audio/speech`, `/audio/music`, `/3d-models` | Any OpenAI-compatible client (the `openai` SDK, Vercel AI SDK, TanStack AI, …) for Chat Completions, images, video, and speech. `/audio/music` and `/3d-models` have no OpenAI equivalent — call the gateway directly. |
 | `typesafe` | Structured evaluations with the `jev` model | `@ai-sdk/typesafe-ai` + `ai`'s `experimental_evaluate` |
 
 Every call is metered against your app's credit quota, the same quota
@@ -31,6 +31,8 @@ Every call is metered against your app's credit quota, the same quota
 | **Gateway videos** | Model choice, image/video/audio references, first/last frames, or anything outside the `GenerateVideo` schema. It is an asynchronous job: create, then retrieve later. |
 | **`integrations.Core.GenerateSpeech`** | Straightforward stored MP3: `{ text, voice?: "river" \| "honey" \| "sunny" \| "storm" \| "spark", language_code?: "en" \| … }` → `{ url }`. Default voice `river`; up to 5,000 characters, 1 credit per 50 characters. |
 | **Gateway speech** | Model-specific text-to-speech controls. See [Generate speech](#generate-speech) for browser/Core/gateway selection and existing speech code. |
+| **Gateway music** | Generate a song or instrumental track from a prompt. No `integrations.Core` equivalent. Synchronous — the request waits for the finished track. |
+| **Gateway 3D models** | Turn a text prompt or an image of one object into a textured 3D model (GLB). No `integrations.Core` equivalent. Asynchronous job: create, then retrieve later. |
 | **AI decisions** (gateway `typesafe`) | Classify, score, or route a record against named criteria and get probabilities back — instead of `InvokeLLM` with a JSON schema. |
 
 Apps that restrict Core integrations (the default for new apps) also block frontend calls to
@@ -368,6 +370,63 @@ const estimatedCredits = estimate.usage.base44_credits;
 gateway catalogs for voices, formats and their defaults, speed ranges, instruction and
 language support, and input-length limits. The `automatic` entry's `resolves_to` identifies
 the fixed default. Do not assume upstream provider features are exposed by the gateway.
+
+## Generate music
+
+`POST /audio/music` turns a prompt — with a style, a mood, and optional lyrics — into a
+song or an instrumental track. There's no OpenAI endpoint for this, so call the gateway
+directly with the `token` and `headers` from `connection()` instead of through an
+OpenAI-compatible client. Generation is **synchronous**: the request itself returns once
+the track is ready, which can take a minute or more.
+
+```javascript
+const { baseURL, token, headers } = base44.asServiceRole.aiGateway.connection();
+
+const response = await fetch(`${baseURL}/audio/music`, {
+  method: "POST",
+  headers: { ...headers, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ model: "automatic", prompt: "Upbeat lo-fi hip hop, mellow piano" }),
+});
+const { url } = await response.json();
+// url is the stored MP3.
+```
+
+- **Models:** pass `'automatic'` or pin `'lyria_3_5'` — `automatic` always resolves to it today.
+- **Cost preview:** add `dry_run: true` to the request body for the credit estimate, without
+  generating or charging.
+- Full request options, the model list, and limits:
+  [Generate music with the AI Gateway](https://docs.base44.com/developers/references/sdk/getting-started/ai-gateway-music).
+
+## Generate 3D models
+
+`POST /3d-models` turns a text prompt, or an image of one object, into a textured 3D model.
+There's no OpenAI endpoint for this, so call the gateway directly instead of through an
+OpenAI-compatible client. Generation is an **asynchronous job**: `POST /3d-models` returns a
+job right away, and you poll `GET /3d-models/{id}` until its status is `completed` or
+`failed`, which usually takes 2 to 3 minutes.
+
+```javascript
+const { baseURL, token, headers } = base44.asServiceRole.aiGateway.connection();
+const authHeaders = { ...headers, Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+
+const create = await fetch(`${baseURL}/3d-models`, {
+  method: "POST",
+  headers: authHeaders,
+  body: JSON.stringify({ model: "automatic", prompt: "A ceramic coffee mug" }),
+});
+const job = await create.json();
+
+// Poll from the frontend (or a later scheduled run), not inside one function invocation.
+const status = await fetch(`${baseURL}/3d-models/${job.id}`, { headers: authHeaders });
+const model3d = await status.json();
+// model3d.url is the stored GLB file once status is "completed".
+```
+
+- **Statuses:** `completed` or `failed`; treat anything else (or hitting a polling limit) as
+  **unfinished, not failed**.
+- **Models:** pass `'automatic'` or pin `'rodin_gen_2'` — `automatic` always resolves to it today.
+- Full request options, the model list, and limits:
+  [Generate 3D models with the AI Gateway](https://docs.base44.com/developers/references/sdk/getting-started/ai-gateway-3d-models).
 
 ## AI decisions (Jev)
 

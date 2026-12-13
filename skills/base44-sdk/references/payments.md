@@ -39,10 +39,12 @@ Not every provider supports every operation:
 | | Stripe | PayPal | Base44 Payments |
 | :- | :- | :- | :- |
 | Redirect checkout | Yes | No | Yes |
-| Embedded checkout | Yes | Yes, required | No |
-| Refunds | Yes | Yes | No |
-| Subscription cancellation | Yes, now or at period end | Yes, now only | No |
-| Subscription pause and resume | Yes | Yes | No |
+| Embedded checkout | Yes | Yes, required | Yes, one-time payments only |
+| Refunds | Yes | Yes | Yes |
+| Subscription cancellation | Yes, now or at period end | Yes, now only | Yes, now or at period end |
+| Subscription pause and resume | Yes | Yes | Yes |
+
+> Base44 Payments (powered by Wix) added embedded one-time checkouts, refunds, and subscription management after this reference was first written — the walkthroughs below (`mountCheckout`, `preloadCheckout`) still describe only Stripe and PayPal in detail. See the `PaymentsModule` JSDoc in the SDK source for the Wix Payment Element flow (`onReadyChange`, the mount's `pay()`) until this page covers it.
 
 ---
 
@@ -214,8 +216,8 @@ After creating: for a redirect checkout, send the buyer to `redirect_url`; for a
 | `params.buyer` | `CheckoutBuyer` | Buyer details to prefill the checkout (`email`, `first_name`, `last_name`, `phone`) | No |
 | `params.metadata` | `Record<string, string>` | Your own key-value pairs, up to 50 keys. Returned in `Purchase.metadata` to service-role callers only. Not supported for PayPal | No |
 | `params.idempotency_key` | `string` | Makes retries return the same checkout instead of creating another, 1–200 chars. Not supported for Base44 Payments or PayPal subscriptions | No |
-| `params.presentation` | `"redirect" \| "embedded"` | How the buyer pays. Defaults to `'redirect'`. PayPal apps must pass `'embedded'`; Base44 Payments supports only `'redirect'` | No |
-| `params.shipping` | `CheckoutShipping` | Shipping address/fee. Allowed only when at least one item is `shippable`. Supported for PayPal one-time checkouts only; other providers/subscriptions reject with `invalid_request` | No |
+| `params.presentation` | `"redirect" \| "embedded"` | How the buyer pays. Defaults to `'redirect'`. PayPal apps must pass `'embedded'`. Base44 Payments supports `'embedded'` for one-time payments only, and rejects it for subscriptions with `presentation_not_supported` | No |
+| `params.shipping` | `CheckoutShipping` | Shipping address/fee. Allowed only when at least one item is `shippable`. Supported for PayPal one-time checkouts and Base44 Payments embedded checkouts; other providers/subscriptions reject with `invalid_request` | No |
 
 **Returns:** `Promise<CreateCheckoutResult>` — exactly one of `redirect_url` and `embedded` is set, depending on `presentation`.
 

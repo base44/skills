@@ -122,7 +122,7 @@ refund({payment_id, amount, idempotency_key}) → Promise<RefundResult>
 cancelSubscription(subscriptionId, {at_period_end?}?) / pauseSubscription(subscriptionId) / resumeSubscription(subscriptionId) → Promise<SubscriptionResult>
 ```
 
-One provider per app: Stripe (redirect+embedded, refunds, cancel now/period-end, pause/resume) | PayPal (embedded only, refunds, cancel now only, pause/resume) | Base44 Payments/Wix (redirect only, no refunds/subscription actions). See [payments.md](payments.md).
+One provider per app: Stripe (redirect+embedded, refunds, cancel now/period-end, pause/resume) | PayPal (embedded only, refunds, cancel now only, pause/resume) | Base44 Payments/Wix (redirect+embedded for one-time payments, refunds, cancel now/period-end, pause/resume). See [payments.md](payments.md).
 
 ---
 
@@ -135,7 +135,7 @@ createSession({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceMod
 endSession(sessionId) → Promise<void>
 ```
 
-Browser creates a WebRTC SDP offer and posts it to a backend function; `createSession()` returns the SDP answer. Audio flows directly between browser and model — your backend never touches it. See [voice.md](voice.md).
+Frontend client creates a WebRTC SDP offer and posts it to a backend function; `createSession()` returns the SDP answer. Audio flows directly between frontend client and model — your backend never touches it. See [voice.md](voice.md).
 
 ---
 
