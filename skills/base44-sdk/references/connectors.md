@@ -180,6 +180,10 @@ Cost varies by endpoint, sometimes sharply for the same connector — avoid call
 
 Use the integration type with `getConnection()`/`callApi()` for platform connectors, or the connector ID with `getWorkspaceConnection()`/`getCurrentAppUserConnection()` for workspace-registered/app user connectors.
 
+Exceptions:
+- Facebook Pages, QuickBooks, Square: platform connectors only. Use `getConnection()`; they can't be registered in Workspace Settings or used as app user connectors.
+- Databricks, Snowflake: workspace-registered only. Use the connector ID with `getWorkspaceConnection()` or `getCurrentAppUserConnection()`; `getConnection()` doesn't work with them.
+
 | Service | Type identifier |
 |---------|----------------|
 | Airtable | `airtable` |
@@ -191,6 +195,7 @@ Use the integration type with `getConnection()`/`callApi()` for platform connect
 | Databricks | `databricks` |
 | Discord | `discord` |
 | Dropbox | `dropbox` |
+| Facebook Pages | `facebook` |
 | GitHub | `github` |
 | GitLab | `gitlab` |
 | Gmail | `gmail` |
