@@ -59,6 +59,8 @@ $ npx base44 actors deploy
 └ 1 deployed, 1 unchanged
 ```
 
+If the server returns warnings for an actor (deployed or unchanged), they print as extra lines right after that actor's result line.
+
 ## Exit Codes
 
 - **Exit code 0**: All actors deployed successfully (or unchanged)
@@ -123,10 +125,10 @@ $ npx base44 actors deploy Nonexistent
 error: Actor not found in project: Nonexistent
 ```
 
-If `entry.ts` sits directly in the actors directory:
+If `entry.ts` or `entry.js` sits directly in the actors directory:
 ```bash
 $ npx base44 actors deploy
-error: entry.ts found directly in the actors directory — it must be inside a named subfolder
+error: entry.ts or entry.js found directly in the actors directory — it must be inside a named subfolder
 ```
 
 ## Troubleshooting
@@ -135,7 +137,7 @@ error: entry.ts found directly in the actors directory — it must be inside a n
 |-------|----------|
 | `No actors found` | Ensure actors exist as `base44/actors/<Name>/entry.ts` |
 | `Actor not found in project: X` | Check the spelling; the actor name is the folder name, case-sensitive |
-| `entry.ts found directly in the actors directory` | Move it into a named subfolder (`base44/actors/ChatRoom/entry.ts`) |
+| `entry.ts or entry.js found directly in the actors directory` | Move it into a named subfolder (`base44/actors/ChatRoom/entry.ts`) |
 | `Duplicate actor name` | One folder holds both `entry.js` and `entry.ts` — keep a single entry file |
 | `Invalid actor name '<name>'` | Actor names must match `[A-Za-z_][A-Za-z0-9_]*` (max 128 chars, no `/`, `-`, `.` or `:`) and not be a JavaScript reserved word. Rename the folder in PascalCase |
 | `Invalid actor name '<name>' — actors cannot be nested` | Flatten to one folder level, **or** rename a helper you called `entry.ts` (every entry file under `base44/actors/` counts as an actor) |

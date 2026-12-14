@@ -15,8 +15,8 @@ echo "<code>" | npx base44 exec [options]
 |--------|-------------|----------|---------|
 | `--local` | Run against the local `base44 dev` server instead of the deployed app | No | `false` |
 | `--port <number>` | Port the local dev server is on. Only valid with `--local` | No | `4400` |
-| `--privileged` | Run with admin privileges (bypass RLS). Requires app owner/editor role | No | `false` |
-| `--data-env <environment>` | Data environment to run against (e.g. `dev`, `prod`) | No | - |
+| `--privileged` | Run with admin privileges (bypass RLS). Requires app owner/editor role. Also settable via `BASE44_PRIVILEGED` | No | `false` |
+| `--data-env <environment>` | Data environment to run against (e.g. `dev`, `prod`). Also settable via `BASE44_DATA_ENV` | No | - |
 
 ## How It Works
 
@@ -65,13 +65,26 @@ echo "..." | npx base44 exec --data-env prod
 
 ## Requirements
 
-- Must be authenticated (`npx base44 login`)
+- Must be authenticated (`npx base44 login`), unless an env-supplied target is set (see below)
 - Must run in one of these contexts:
   - from a linked Base44 project directory, or
   - with `--app-id <id>`, or
   - with `BASE44_APP_ID` set
 - Script must be piped via stdin (non-interactive mode)
 - `--port` requires `--local` to also be set
+
+## Running Against an Env-Supplied Target
+
+Instead of a platform login, `exec` can target a server directly through environment variables — useful when a platform sandbox already has a pre-authenticated target and no CLI login:
+
+| Variable | Description |
+|----------|-------------|
+| `BASE44_EXEC_ACCESS_TOKEN` | Access token to authenticate with |
+| `BASE44_EXEC_SERVER_URL` | Server URL to run the script against |
+| `BASE44_EXEC_SERVICE_TOKEN` | Optional service token forwarded alongside the access token |
+| `BASE44_EXEC_SDK_VERSION` | Optional exact SDK version (e.g. `0.8.52`) to pre-cache; defaults to the latest release |
+
+`BASE44_EXEC_ACCESS_TOKEN` and `BASE44_EXEC_SERVER_URL` must be set together — setting one without the other is an error. When either is set, `exec` skips the login requirement entirely and runs directly against that server; `--local` cannot be combined with an env-supplied target. Unset all of them to fall back to your normal CLI login.
 
 ## Running Against the Local Dev Server
 

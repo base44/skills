@@ -13,6 +13,10 @@ npx base44 deploy [options]
 | Option | Description |
 |--------|-------------|
 | `-y, --yes` | Skip confirmation prompt |
+| `--build` | Build the site before deploying (skips the interactive build prompt) |
+| `--no-build` | Deploy without building (skips the interactive build prompt) |
+| `--git-hash <hash>` | Deploy the site by the commit its build came from, through the deployments API, instead of uploading an archive |
+| `--overwrite` | With `--git-hash`, replace the build that commit already has instead of failing |
 
 ## What It Deploys
 
@@ -56,7 +60,8 @@ npx base44 deploy -y
 2. Detects available resources (entities, functions, actors, agents, agent skills, connectors, site)
 3. Shows a summary of what will be deployed
 4. Asks for confirmation (unless `-y` flag is used)
-5. Deploys all resources in sequence:
+5. If the project has a site, asks whether to build it first (unless `--build`/`--no-build` was passed; non-interactive runs default to no build so CI stays unchanged) — building through the CLI injects the app id (`VITE_BASE44_APP_ID`) that a bare `npm run build` leaves unset
+6. Deploys all resources in sequence:
    - Sets app visibility (if configured)
    - Pushes entity schemas
    - Deploys functions
@@ -66,8 +71,8 @@ npx base44 deploy -y
    - Pushes auth configuration
    - Pushes connector configurations
    - Uploads site files
-6. Handles OAuth authorization for any new connectors that require it
-7. Displays the dashboard URL and app URL (if site was deployed)
+7. Handles OAuth authorization for any new connectors that require it
+8. Displays the dashboard URL and app URL (if site was deployed)
 
 ## Removed Resources
 
@@ -83,11 +88,15 @@ If any connectors require authorization after deployment, the CLI will prompt yo
 Some connectors still require authorization. Run 'base44 connectors push' or open the links above in your browser.
 ```
 
+## Deploying by Commit (`--git-hash`)
+
+Passing `--git-hash <hash>` deploys the site through the deployments API by the commit its build came from, instead of uploading a plain archive. `--overwrite` lets a repeat deploy for the same commit replace the build already recorded there instead of failing. Most projects don't need this — it's for pipelines that want deployments addressed by commit. See [site-deploy.md](site-deploy.md) for the full behavior (this flag works the same way here and in `site deploy`).
+
 ## Requirements
 
 - Must be run from a linked Base44 project directory
 - Must be authenticated (run `npx base44 login` first)
-- For site deployment, must run `npm run build` first
+- For site deployment, build first — either let `deploy` build for you (`--build`, or answer yes to the prompt) or run `npx base44 build` yourself beforehand; a bare `npm run build` leaves the app id unset and every API call on the deployed site fails
 
 ## Output
 
