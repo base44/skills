@@ -181,7 +181,7 @@ Cost varies by endpoint, sometimes sharply for the same connector — avoid call
 Use the integration type with `getConnection()`/`callApi()` for platform connectors, or the connector ID with `getWorkspaceConnection()`/`getCurrentAppUserConnection()` for workspace-registered/app user connectors.
 
 Exceptions:
-- Facebook Pages, QuickBooks, Square: platform connectors only. Use `getConnection()`; they can't be registered in Workspace Settings or used as app user connectors.
+- QuickBooks, Square: platform connectors only. Use `getConnection()`; they can't be registered in Workspace Settings or used as app user connectors.
 - Databricks, Snowflake: workspace-registered only. Use the connector ID with `getWorkspaceConnection()` or `getCurrentAppUserConnection()`; `getConnection()` doesn't work with them.
 
 | Service | Type identifier |
@@ -195,7 +195,7 @@ Exceptions:
 | Databricks | `databricks` |
 | Discord | `discord` |
 | Dropbox | `dropbox` |
-| Facebook Pages | `facebook` |
+| Facebook Pages | `facebook_pages` |
 | GitHub | `github` |
 | GitLab | `gitlab` |
 | Gmail | `gmail` |
@@ -233,6 +233,8 @@ Exceptions:
 | Typeform | `typeform` |
 | Wix | `wix` |
 | Wrike | `wrike` |
+
+Facebook Pages connections set up under the earlier `facebook` identifier keep using `facebook`.
 
 Run `npx base44 connectors list-available` from the CLI to see all available types.
 
