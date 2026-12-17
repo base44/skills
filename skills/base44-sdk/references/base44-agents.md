@@ -25,7 +25,7 @@ AI agent conversations and messages via `base44.agents`.
 |--------|-----------|-------------|
 | `createConversation(params)` | `Promise<Conversation>` | Create a new conversation with an agent |
 | `getConversations()` | `Promise<Conversation[]>` | Get all user's conversations |
-| `getConversation(id)` | `Promise<Conversation \| undefined>` | Get conversation with messages (includes full tool call results) |
+| `getConversation(id)` | `Promise<Conversation \| undefined>` | Get conversation with its most recent messages (includes full tool call results) |
 | `listConversations(filterParams)` | `Promise<Conversation[]>` | Filter/sort/paginate conversations |
 | `subscribeToConversation(id, onUpdate?)` | `() => void` | Realtime updates via WebSocket; tool call data truncated (returns unsubscribe function) |
 | `addMessage(conversation, message)` | `Promise<Message>` | Send a message |
@@ -60,7 +60,7 @@ conversations.forEach(conv => {
 
 ### Get Single Conversation (with messages)
 
-Returns the complete stored conversation including full tool call results (unlike the realtime subscription, which truncates tool call data).
+Returns the conversation with its messages, including full tool call results (unlike the realtime subscription, which truncates tool call data). For a long conversation, `messages` holds only the most recent messages, up to a size limit, plus the first user message. Older messages stay stored but aren't returned. The response's `summary.message_count` still counts every stored message, so don't use `messages.length` as the conversation's length.
 
 ```javascript
 const conversation = await base44.agents.getConversation("conv-id-123");
@@ -92,7 +92,7 @@ const highPriority = await base44.agents.listConversations({
 
 ### Subscribe to Updates (Realtime)
 
-When receiving messages through this subscription, tool call data is truncated for efficiency (`arguments_string` limited to 500 characters, `results` to 50). Use `getConversation()` after the message completes to retrieve full tool call data.
+When receiving messages through this subscription, tool call data is truncated for efficiency (`arguments_string` limited to 500 characters, `results` to 50). Use `getConversation()` after the message completes to retrieve full tool call data. In a long conversation, `getConversation()` returns only the most recent messages, so older messages and their tool call data aren't returned.
 
 ```javascript
 const unsubscribe = base44.agents.subscribeToConversation(
@@ -384,7 +384,7 @@ interface AgentsModule {
   /** Gets all conversations from all agents in the app. */
   getConversations(): Promise<AgentConversation[]>;
 
-  /** Gets a specific conversation by ID. Returns complete stored conversation including full tool call results. */
+  /** Gets a specific conversation by ID, with its most recent messages (up to a size limit) plus the first user message, including full tool call results. */
   getConversation(conversationId: string): Promise<AgentConversation | undefined>;
 
   /** Lists conversations with filtering, sorting, and pagination. */
