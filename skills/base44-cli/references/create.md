@@ -35,21 +35,55 @@ npx base44 create [name] --path <path> [options]
 
 | Template ID | When to Use | Example Scenarios |
 |-------------|-------------|-------------------|
-| `backend-and-client` | Creating a NEW full-stack web app from scratch | "Create a task app", "Build me a dashboard", "Make a SaaS app" |
+| `tanstack-start` (default) | Creating a NEW web app from scratch | "Create a task app", "Build me a dashboard", "Make a SaaS app" |
 | `backend-only` | Adding Base44 to an EXISTING project OR using a different framework (Next.js, Vue, Svelte, etc.) | "Add Base44 to my project", "I want to use Next.js", "I already have a frontend" |
 
-**Default Choice:** When the user asks to "create an app" or "build a project" without specifying a particular framework, use `backend-and-client` to provide a complete, production-ready application with Vite + React + Tailwind.
+**Default Choice:** When the user asks to "create an app" or "build a project" without naming a framework, use `tanstack-start` (it is also what `create` picks when you pass no `--template`): a full-stack [TanStack Start](https://tanstack.com/start) app — React 19, Tailwind, shadcn/ui, server-rendered pages, and **server functions and server routes** for server code. It has **no backend functions**: anything a backend function would do is a server function inside the app (see [The `tanstack-start` template](#the-tanstack-start-template)).
+
+`backend-and-client` is the retired id of the full-stack template; it still works and creates `tanstack-start`.
 
 ## The `--path` Flag
 
-- **For `backend-and-client` template (new projects):** Use a new subfolder path
+- **For `tanstack-start` (new projects):** Use a new subfolder path
   ```bash
-  npx base44 create my-app -p ./my-app -t backend-and-client
+  npx base44 create my-app -p ./my-app
   ```
-- **For `backend-only` template (existing projects):** Use `-p .` in the current directory
+- **For `backend-only` (existing projects):** Pass the template explicitly and use `-p .` in the current directory
   ```bash
-  npx base44 create my-app -p .
+  npx base44 create my-app -p . -t backend-only
   ```
+
+## The `tanstack-start` Template
+
+What you get:
+
+```
+my-app/
+├── AGENTS.md / CLAUDE.md          # Conventions for coding agents — read it before changing the app
+├── base44/
+│   ├── config.jsonc               # site: npm ci / npm run build / npm run dev (no outputDirectory)
+│   └── entities/task.jsonc        # Example entity with access rules
+├── src/
+│   ├── routes/__root.jsx          # The HTML document and providers (there is no index.html)
+│   ├── routes/index.jsx           # Example page: loader + server-function mutations
+│   ├── routes/api/tasks.js        # Example server route (GET /api/tasks)
+│   ├── lib/server-fns.js          # Server functions (createServerFn)
+│   ├── lib/auth-middleware.js     # context.getBase44(), requireUser, requireUserRoute
+│   ├── start.js                   # Applies the Base44 middleware to every request
+│   ├── components/ui/             # shadcn/ui kit; components/auth/ holds ready auth pages
+│   └── api/base44Client.js        # Browser SDK client
+├── package.json + package-lock.json
+├── vite.config.js                 # base44(), cloudflare(), tanstackStart(), react() — keep all four
+└── wrangler.jsonc                 # Worker entry + nodejs_compat
+```
+
+Key facts:
+
+- **The project is a git repository** with the scaffold as its first commit (unless it was created inside an existing repository).
+- **Server code** runs as server functions (`createServerFn` in `src/lib/server-fns.js`) and server routes (`src/routes/api/*.js`), each receiving `context.getBase44()` — a Base44 SDK client acting as the visitor. Follow the TanStack Start references of the `base44-platform-*` skills (`base44-platform-backend-functions`, `-frontend`, `-entities`, …) for the conventions.
+- **Run it** with `npx base44 dev` and open the URL it prints (see [dev.md](dev.md)).
+- **Deploy it** by commit: commit, then `npx base44 deploy -y --build --git-hash $(git rev-parse HEAD)` (see [deploy.md](deploy.md)).
+- The example page and `Task` entity are placeholders: replace them with the app being built.
 
 ## Workflow: Using `backend-only` with External Frameworks
 
@@ -70,7 +104,7 @@ cd my-app
 npm install --save-dev base44
 
 # Step 4: Add Base44 configuration
-npx base44 create my-app -p .
+npx base44 create my-app -p . -t backend-only
 ```
 
 **WARNING:** Do NOT:
@@ -84,23 +118,20 @@ npx base44 create my-app -p .
 ## Examples
 
 ```bash
-# RECOMMENDED: Create full-stack project (for new apps)
-npx base44 create my-app -p ./my-app -t backend-and-client
+# RECOMMENDED: Create a full-stack TanStack Start project (for new apps)
+npx base44 create my-app -p ./my-app
 
-# Create full-stack and deploy in one step
-npx base44 create my-app -p ./my-app -t backend-and-client --deploy
+# Create it and deploy it in one step (pushes entities, installs, builds, deploys by the initial commit, publishes)
+npx base44 create my-app -p ./my-app --deploy
 
-# Add Base44 to EXISTING project (must be inside the project folder)
-npx base44 create my-app -p .
-
-# Add Base44 to existing project and deploy
-npx base44 create my-app -p . --deploy
+# Add Base44 to an EXISTING project (must be inside the project folder)
+npx base44 create my-app -p . -t backend-only
 
 # Create without adding AI agent skills
-npx base44 create my-app -p . --no-skills
+npx base44 create my-app -p ./my-app --no-skills
 
 # Create in a specific workspace (organization)
-npx base44 create my-app -p . --workspace 507f1f77bcf86cd799439011
+npx base44 create my-app -p ./my-app --workspace 507f1f77bcf86cd799439011
 ```
 
 ## Workspaces
@@ -113,7 +144,8 @@ By default the app is created in your personal workspace. Use `-w, --workspace <
 2. Creates a `base44/` folder with configuration files
 3. Registers the project with Base44 backend
 4. Creates `base44/.app.jsonc` with the app ID
-5. If `--deploy` is used:
+5. Makes the project a git repository with the scaffold as its first commit (skipped when the folder is already inside a git repository)
+6. If `--deploy` is used:
    - Pushes any entities defined in `base44/entities/`
    - Runs install and build commands (for templates with frontend)
-   - Deploys the site to Base44 hosting
+   - Deploys the site to Base44 hosting — a full-stack build by the initial commit, then publishes it (created inside an existing repository, it stops after the build and prints the `deploy --git-hash` command to run once you commit)
