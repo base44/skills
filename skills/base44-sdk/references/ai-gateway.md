@@ -495,6 +495,7 @@ export default async function (req) {
 
 - **Chat:** any model available through `InvokeLLM`; `automatic` by default (see the
   code-agent rules above).
+- **Reasoning effort:** pass `reasoning_effort` (`none`, `low`, `medium`, `high`, `xhigh` or `max`) on chat completions. Each model accepts only the values it supports, and an unsupported value is rejected with an error listing the accepted ones. Reasoning tokens are billed, so higher effort costs more credits.
 - **Images:** `automatic` or a pinned image model — see [Generate and edit images](#generate-and-edit-images).
 - **Videos:** always a specific model — see [Generate videos](#generate-videos).
 - **Speech:** `automatic` is a fixed default; use the speech catalog for model-specific controls — see [Generate speech](#generate-speech).
