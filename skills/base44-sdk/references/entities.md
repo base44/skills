@@ -9,6 +9,7 @@ CRUD operations on data models. Access via `base44.entities.EntityName.method()`
 - [Cursor Pagination](#cursor-pagination)
 - [Count and Aggregate](#count-and-aggregate)
 - [Upsert](#upsert)
+- [File Attachments (`_file_links`)](#file-attachments-_file_links)
 - [User Entity](#user-entity)
 - [Service Role Access](#service-role-access)
 - [Permissions (RLS & FLS)](#permissions-rls--fls)
@@ -16,6 +17,8 @@ CRUD operations on data models. Access via `base44.entities.EntityName.method()`
 ## Methods
 
 **Note:** The legacy `(sort, limit, skip, fields)` form of `list()`/`filter()` accepts up to 5,000 items per request. The cursor-based form (`EntityListOptions`) also caps at 5,000 per page but defaults to 100; the distinct-values form (`EntityDistinctOptions`) caps at 1,000 per page, defaulting to 100.
+
+**Note:** With file buckets enabled (`@alpha`, developer preview), records returned by `get()`, `list()`, and `filter()` can include [`_file_links`](#file-attachments-_file_links) — see below.
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
@@ -25,7 +28,7 @@ CRUD operations on data models. Access via `base44.entities.EntityName.method()`
 | `list(options)` | `Promise<EntityPage<Pick<T, K>>>` | Get one cursor page of records, or one page of a field's distinct values |
 | `filter(query, sort?, limit?, skip?, fields?)` | `Promise<Pick<T, K>[]>` | Get records matching conditions (legacy array pagination) |
 | `filter(query, options)` | `Promise<EntityPage<Pick<T, K>>>` | Get one cursor page of records matching conditions, or distinct values |
-| `get(id)` | `Promise<T>` | Get single record by ID |
+| `get(id)` | `Promise<T & EntityReadExtraFields>` | Get single record by ID |
 | `update(id, data)` | `Promise<T>` | Update record (partial update) |
 | `updateMany(query, data)` | `Promise<UpdateManyResult>` | Apply the same update to all matching records using MongoDB update operators (batched, up to 500 per call) |
 | `bulkUpdate(dataArray)` | `Promise<T[]>` | Update up to 500 records by ID, each with its own data (not a transaction) |
@@ -307,6 +310,23 @@ unsubscribe();
 }
 ```
 
+## File Attachments (`_file_links`)
+
+> **Developer preview (`@alpha`).** Requires file buckets to be enabled for the app. See [integrations.md](integrations.md#file-buckets) for uploading and managing bucket files.
+
+When file buckets are enabled, a record read via `get()`, `list()`, or `filter()` can include an `_file_links` object alongside its normal fields. It links each readable file field (a field with `"format": "file"` in the schema) to a URL the current user can open:
+
+```javascript
+const invoice = await base44.entities.Invoice.get("invoice-123");
+const pdfLink = invoice._file_links?.fields.pdf;
+```
+
+- The field keeps its original stored value (e.g. a file ID); `_file_links.fields` has the corresponding openable link.
+- An array-valued file field gets an array of links in the same order, with `null` where no link could be made.
+- Public files get a public URL. Private files get a signed URL that expires at `_file_links.expires_at` (ISO 8601 UTC) — read the record again before then to refresh it.
+- Each response resolves up to 100 distinct file IDs; read a smaller page if a link is missing.
+- If your entity schema already defines its own `_file_links` field, the server leaves it alone and uses your schema's type and value instead.
+
 ## User Entity
 
 Every app has a built-in `User` entity with special rules:
@@ -549,6 +569,28 @@ interface ServerEntityFields {
 }
 ```
 
+### File Attachment Types (`@alpha`, requires file buckets)
+
+```typescript
+/**
+ * Links to a record's visible file attachments.
+ * Keyed by the name of each entity field with `"format": "file"`.
+ * A single file field gives one link; an array field gives an array of links
+ * in the same order as the stored values, with null where no link was made.
+ */
+interface EntityFileLinks {
+  /** ISO 8601 UTC timestamp for refreshing private links. Public URLs don't expire on this schedule. */
+  expires_at: string;
+  fields: Record<string, string | (string | null)[] | undefined>;
+}
+
+/** Fields the server can add to a record returned by get(), list(), or filter(). */
+interface EntityReadExtraFields {
+  /** Links for readable file fields when file buckets are enabled. If your schema defines _file_links, the field keeps its original type and value. */
+  _file_links?: EntityFileLinks;
+}
+```
+
 ### Type Registry (for typed entities)
 
 **How to get typed entities:** The Base44 CLI can generate entity interfaces and an augmentation of `EntityTypeRegistry` from your project. For how to run it, use the **base44-cli** skill.
@@ -574,39 +616,39 @@ type EntityRecord = {
 ```typescript
 /** Entity handler providing CRUD operations for a specific entity type. */
 interface EntityHandler<T = any> {
-  /** Lists records (legacy array pagination). Kept for existing code; prefer a cursor for pagination. */
+  /** Lists records (legacy array pagination). Kept for existing code; prefer a cursor for pagination. With file buckets enabled, records can include _file_links. */
   list<K extends keyof T = keyof T>(
     sort?: SortField<T>,
     limit?: number,
     skip?: number,
     fields?: K[]
-  ): Promise<Pick<T, K>[]>;
-  /** Lists one cursor page of records. */
-  list<K extends keyof T = keyof T>(options: EntityListOptions<T, K>): Promise<EntityPage<Pick<T, K>>>;
+  ): Promise<(Pick<T, K> & Omit<EntityReadExtraFields, keyof T>)[]>;
+  /** Lists one cursor page of records. With file buckets enabled, records can include _file_links. */
+  list<K extends keyof T = keyof T>(options: EntityListOptions<T, K>): Promise<EntityPage<Pick<T, K> & Omit<EntityReadExtraFields, keyof T>>>;
   /** Lists one cursor page of a field's distinct values. */
   list<K extends keyof T>(options: EntityDistinctOptions<T, K>): Promise<EntityPage<T[K]>>;
 
-  /** Filters records based on a query (legacy array pagination). Kept for existing code; prefer a cursor for pagination. */
+  /** Filters records based on a query (legacy array pagination). Kept for existing code; prefer a cursor for pagination. With file buckets enabled, records can include _file_links. */
   filter<K extends keyof T = keyof T>(
     query: EntityFilterQuery<T>,
     sort?: SortField<T>,
     limit?: number,
     skip?: number,
     fields?: K[]
-  ): Promise<Pick<T, K>[]>;
-  /** Filters records and returns one cursor page. */
+  ): Promise<(Pick<T, K> & Omit<EntityReadExtraFields, keyof T>)[]>;
+  /** Filters records and returns one cursor page. With file buckets enabled, records can include _file_links. */
   filter<K extends keyof T = keyof T>(
     query: EntityFilterQuery<T>,
     options: EntityListOptions<T, K>
-  ): Promise<EntityPage<Pick<T, K>>>;
+  ): Promise<EntityPage<Pick<T, K> & Omit<EntityReadExtraFields, keyof T>>>;
   /** Filters records and returns one cursor page of a field's distinct values. */
   filter<K extends keyof T>(
     query: EntityFilterQuery<T>,
     options: EntityDistinctOptions<T, K>
   ): Promise<EntityPage<T[K]>>;
 
-  /** Gets a single record by ID. */
-  get(id: string): Promise<T>;
+  /** Gets a single record by ID. With file buckets enabled, the record can include _file_links. */
+  get(id: string): Promise<T & Omit<EntityReadExtraFields, keyof T>>;
 
   /** Creates a new record. */
   create(data: Partial<T>): Promise<T>;

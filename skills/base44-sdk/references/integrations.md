@@ -132,7 +132,7 @@ Set at least one of `body`, `html`, or `text`.
 
 ### UploadFile (Public)
 
-Upload files to public storage.
+Upload files to public storage. `UploadPublicFile` is the same function under a clearer name; both exist.
 
 ```javascript
 const fileInput = document.querySelector('input[type="file"]');
@@ -140,6 +140,17 @@ const { file_url } = await base44.integrations.Core.UploadFile({
   file: fileInput.files[0]
 });
 console.log(file_url); // https://...uploaded_file.pdf
+```
+
+With [file buckets](#file-buckets) enabled, pass a `bucket` name and optional `data` metadata, and get back a stable `file_id`:
+
+```javascript
+const photo = await base44.integrations.Core.UploadPublicFile({
+  file: fileInput.files[0],
+  bucket: "Products",
+  data: { sku: "SKU-1" },
+});
+// photo.file_url — public URL; photo.file_id — stable ID to store in a record's file field
 ```
 
 ### UploadPrivateFile
@@ -160,6 +171,19 @@ const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({
 console.log(signed_url); // Temporary URL to access the private file
 ```
 
+With [file buckets](#file-buckets) enabled, pass a `bucket` name and optional `data` metadata, and store the returned `file_id` on a record so readers can open it through [`_file_links`](entities.md#file-attachments-_file_links):
+
+```javascript
+const upload = await base44.integrations.Core.UploadPrivateFile({
+  file: fileInput.files[0],
+  bucket: "Receipts",
+  data: { category: "travel" },
+});
+await base44.entities.Expense.update(expenseId, {
+  receipt: upload.file_id ?? upload.file_uri,
+});
+```
+
 ### CreateFileSignedUrl
 
 Generate temporary access links for private files.
@@ -172,8 +196,44 @@ const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({
 ```
 
 **Parameters:**
-- `file_uri` (string, required): URI from UploadPrivateFile
+- `file_uri` (string, required): URI from `UploadPrivateFile` or `ListFiles`. A `file_id` cannot be used here — pass the `file_uri`.
 - `expires_in` (number, optional): Expiration time in seconds, from 60 to 3600 (default: 300)
+
+## File Buckets
+
+> **Developer preview (`@alpha`).** Requires file buckets to be enabled for the app.
+
+File buckets add a stable `file_id` to uploads (`UploadFile`/`UploadPublicFile`, `UploadPrivateFile`), plus methods to list, update, and delete files by that ID. Storing a `file_id` on an entity record lets readers open the attachment through the record's [`_file_links`](entities.md#file-attachments-_file_links) instead of a raw URL/URI.
+
+```javascript
+const core = base44.integrations.Core;
+
+// List files the current user can read in a bucket, newest first
+let cursor;
+do {
+  const page = await core.ListFiles({ bucket: "Receipts", limit: 50, cursor });
+  for (const file of page.files) {
+    console.log(file.file_id, file.name);
+  }
+  cursor = page.next_cursor ?? undefined;
+} while (cursor);
+
+// Replace a file's metadata (pass the whole object to keep existing keys)
+const { files } = await core.ListFiles({ bucket: "Receipts", limit: 1 });
+const receipt = files[0];
+if (receipt) {
+  await core.UpdateFile({ file_id: receipt.file_id, data: { ...receipt.data, paid: true } });
+}
+
+// Delete a file (leaves any entity/record references untouched — remove those first)
+const { deleted } = await core.DeleteFile({ file_id: receipt.file_id });
+```
+
+**Notes:**
+- `bucket` names are 1–100 letters, digits, or underscores; omit it to use the default bucket.
+- `data` metadata is JSON, up to 16,384 bytes and 8 levels deep; bucket rules can reference top-level keys.
+- `file_id` is absent from upload results for guest uploads and when file buckets are disabled — fall back to `file_url`/`file_uri` in that case.
+- `DeleteFile` and `UpdateFile` throw `file_buckets_not_enabled` if the app doesn't have file buckets on, and `file_bucket_access_denied` if the bucket's rules reject the operation.
 
 ### ExtractDataFromUploadedFile
 
@@ -302,16 +362,22 @@ interface GenerateImageResult {
   url: string;
 }
 
-/** Parameters for the UploadFile function. */
+/** Parameters for the UploadFile/UploadPublicFile functions. */
 interface UploadFileParams {
-  /** The file object to upload. */
+  /** The file to upload. */
   file: File;
+  /** Bucket name, 1-100 letters/digits/underscores. Omit to use the default bucket. @alpha Requires file buckets. */
+  bucket?: string;
+  /** JSON metadata, up to 16,384 bytes and 8 levels deep. Bucket rules can use top-level keys. @alpha Requires file buckets. */
+  data?: Record<string, unknown>;
 }
 
-/** Result from UploadFile. */
+/** Result from UploadFile/UploadPublicFile. */
 interface UploadFileResult {
-  /** URL of the uploaded file. */
+  /** Public URL. Anyone with this URL can open the file. */
   file_url: string;
+  /** Stable ID to store in a record's file field. Absent for guest uploads and when file buckets are disabled. @alpha Requires file buckets. */
+  file_id?: string;
 }
 
 /** A file to attach to an email. */
@@ -352,19 +418,25 @@ interface ExtractDataFromUploadedFileParams {
 
 /** Parameters for UploadPrivateFile. */
 interface UploadPrivateFileParams {
-  /** The file object to upload. */
+  /** The file to upload. */
   file: File;
+  /** Bucket name, 1-100 letters/digits/underscores. Omit to use the default bucket. @alpha Requires file buckets. */
+  bucket?: string;
+  /** JSON metadata, up to 16,384 bytes and 8 levels deep. Bucket rules can use top-level keys. @alpha Requires file buckets. */
+  data?: Record<string, unknown>;
 }
 
 /** Result from UploadPrivateFile. */
 interface UploadPrivateFileResult {
-  /** URI of the private file (used for signed URLs). */
+  /** Storage URI to pass to CreateFileSignedUrl. */
   file_uri: string;
+  /** Stable ID to store in a record's file field. Absent for guest uploads and when file buckets are disabled. @alpha Requires file buckets. */
+  file_id?: string;
 }
 
 /** Parameters for CreateFileSignedUrl. */
 interface CreateFileSignedUrlParams {
-  /** URI from UploadPrivateFile. */
+  /** URI from UploadPrivateFile or ListFiles. A file_id cannot be used here. */
   file_uri: string;
   /** Expiration time in seconds, from 60 to 3600 (default: 300). */
   expires_in?: number;
@@ -374,6 +446,81 @@ interface CreateFileSignedUrlParams {
 interface CreateFileSignedUrlResult {
   /** Temporary signed URL to access the file. */
   signed_url: string;
+}
+
+/**
+ * A file returned by ListFiles.
+ * @alpha Developer preview. Requires file buckets to be enabled for the app.
+ */
+interface FileItem {
+  /** Stable ID for file operations and record attachments. */
+  file_id: string;
+  /** Current storage URI. Changing visibility can change this URI. */
+  file_uri: string;
+  /** Name of the file's bucket. */
+  bucket: string;
+  /** File name. */
+  name: string;
+  /** File size in bytes. */
+  size: number;
+  /** MIME type of the file, e.g. "application/pdf". */
+  content_type: string;
+  /** ISO 8601 UTC timestamp when the file was uploaded. */
+  created_date: string;
+  /** App user ID of the uploader, or null if the upload has no associated user. */
+  created_by_id: string | null;
+  /** JSON metadata stored with the file. */
+  data: Record<string, unknown>;
+  /** Current visibility of the file. */
+  visibility: "private" | "public";
+  /** Folder label, or null if the file has no folder. */
+  folder: string | null;
+  /** Public URL of the file. Only set when visibility is "public". */
+  file_url?: string;
+}
+
+/** Parameters for replacing a file's metadata. @alpha Requires file buckets. */
+interface UpdateFileParams {
+  /** Stable ID returned by an upload or ListFiles. */
+  file_id: string;
+  /** Replacement metadata, up to 16,384 bytes and 8 levels deep. Pass {} to clear it. */
+  data: Record<string, unknown>;
+}
+
+/** Confirmation of a metadata update. @alpha Requires file buckets. */
+interface UpdateFileResult {
+  file_id: string;
+  updated: true;
+}
+
+/** Parameters for deleting a file. @alpha Requires file buckets. */
+interface DeleteFileParams {
+  /** Stable ID returned by an upload or ListFiles. */
+  file_id: string;
+}
+
+/** Confirmation of a file deletion. @alpha Requires file buckets. */
+interface DeleteFileResult {
+  file_id: string;
+  deleted: true;
+}
+
+/** Parameters for listing files in a bucket. @alpha Requires file buckets. */
+interface ListFilesParams {
+  /** Name of the bucket to list. */
+  bucket: string;
+  /** Maximum number of files to return, between 1 and 200. Default 100. */
+  limit?: number;
+  /** Cursor for the same bucket, account, and current user, from the previous page's next_cursor. */
+  cursor?: string;
+}
+
+/** One page of files in a bucket. @alpha Requires file buckets. */
+interface ListFilesResult {
+  /** Files the current user can read, newest first. */
+  files: FileItem[];
+  /** Cursor for the next page, or null when there are no more files. */
+  next_cursor: string | null;
 }
 ```
 
@@ -385,10 +532,18 @@ interface CoreIntegrations {
   InvokeLLM(params: InvokeLLMParams): Promise<string | object>;
   GenerateImage(params: GenerateImageParams): Promise<GenerateImageResult>;
   UploadFile(params: UploadFileParams): Promise<UploadFileResult>;
+  /** Same as UploadFile, under a clearer name. */
+  UploadPublicFile(params: UploadFileParams): Promise<UploadFileResult>;
   SendEmail(params: SendEmailParams): Promise<any>;
   ExtractDataFromUploadedFile(params: ExtractDataFromUploadedFileParams): Promise<object>;
   UploadPrivateFile(params: UploadPrivateFileParams): Promise<UploadPrivateFileResult>;
   CreateFileSignedUrl(params: CreateFileSignedUrlParams): Promise<CreateFileSignedUrlResult>;
+  /** @alpha Requires file buckets. Replaces a file's metadata. */
+  UpdateFile(params: UpdateFileParams): Promise<UpdateFileResult>;
+  /** @alpha Requires file buckets. Permanently deletes a file and its metadata. */
+  DeleteFile(params: DeleteFileParams): Promise<DeleteFileResult>;
+  /** @alpha Requires file buckets. Lists files the current user can read in a bucket. */
+  ListFiles(params: ListFilesParams): Promise<ListFilesResult>;
 }
 ```
 
