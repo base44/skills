@@ -152,10 +152,11 @@ base44.asServiceRole.functions
 base44.asServiceRole.integrations
 base44.asServiceRole.payments    // Create checkouts, refunds, subscription changes (ServiceRolePaymentsModule)
 base44.asServiceRole.sso         // SSO token generation
-base44.asServiceRole.voice       // Live voice sessions (VoiceModule, beta)
+base44.asServiceRole.voice       // Live voice sessions (VoiceModule, beta); superseded by liveSessions
+base44.asServiceRole.liveSessions // Live voice and video sessions (LiveSessionsModule)
 ```
 
-`base44.app` and `base44.actors` are available at the top level only (no separate service-role variant); `base44.asServiceRole.browser` and `base44.asServiceRole.voice` are service-role only (no frontend variant). See [app.md](app.md), [actors.md](actors.md), [browser.md](browser.md), [voice.md](voice.md), [payments.md](payments.md), and [ai-gateway.md](ai-gateway.md).
+`base44.app` and `base44.actors` are available at the top level only (no separate service-role variant); `base44.asServiceRole.browser`, `base44.asServiceRole.voice`, and `base44.asServiceRole.liveSessions` are service-role only (no frontend variant). See [app.md](app.md), [actors.md](actors.md), [browser.md](browser.md), [voice.md](voice.md), [live-sessions.md](live-sessions.md), [payments.md](payments.md), and [ai-gateway.md](ai-gateway.md).
 
 ## Client Methods
 
@@ -321,8 +322,10 @@ interface Base44Client {
     payments: ServiceRolePaymentsModule;
     /** SSO token generation for users. */
     sso: SsoModule;
-    /** Live voice sessions (beta). */
+    /** Live voice sessions (beta), the earlier name of liveSessions. */
     voice: VoiceModule;
+    /** Live voice and video sessions. */
+    liveSessions: LiveSessionsModule;
     cleanup(): void;
   };
 }

@@ -126,9 +126,22 @@ One provider per app: Stripe (redirect+embedded, refunds, cancel now/period-end,
 
 ---
 
+## Live sessions (`base44.asServiceRole.liveSessions.*`)
+
+**Backend only.** Supersedes `voice` below — same sessions, plus video.
+
+```
+create({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceModel?, agentModel?, voice?, initialMessages?, video?}) → Promise<{sessionId, sdp, expiresAt, environment}>
+end(sessionId) → Promise<void>
+```
+
+Frontend client creates a WebRTC SDP offer (with a video track if `video: true` will be sent) and posts it to a backend function; `create()` returns the SDP answer. Audio/video flow directly between frontend client and model — your backend never touches them. See [live-sessions.md](live-sessions.md).
+
+---
+
 ## Voice (`base44.asServiceRole.voice.*`)
 
-**Backend only, beta.**
+**Backend only, beta. Superseded by `liveSessions` above** (keeps working, no video support).
 
 ```
 createSession({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceModel?, agentModel?, voice?, initialMessages?}) → Promise<{sessionId, sdp, expiresAt, environment}>
