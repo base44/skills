@@ -5,8 +5,14 @@ Authenticate with Base44 using device code flow.
 ## Syntax
 
 ```bash
-npx base44 login
+npx base44 login [options]
 ```
+
+## Options
+
+| Option | Description | Required |
+|--------|-------------|----------|
+| `--hostname <host>` | Base44 host to log in to and use from then on (default: `app.base44.com`). Accepts a bare hostname or a full URL. | No |
 
 ## Authentication
 
@@ -37,6 +43,24 @@ Waiting for authentication...
 
 Logged in as: user@example.com
 ```
+
+## Logging In To a Non-Default Host
+
+By default, login authenticates against `app.base44.com`. To log in to a different Base44 host (for example a dedicated tenant), pass `--hostname`:
+
+```bash
+# Bare hostname
+npx base44 login --hostname tenant.base44.com
+
+# Full URL also works
+npx base44 login --hostname https://tenant.base44.com
+```
+
+- The host is saved together with your login, so every later command (`deploy`, `whoami`, etc.) targets that same host automatically — you don't need to pass `--hostname` again.
+- `npx base44 whoami` shows the non-default host alongside the logged-in email.
+- `npx base44 logout` clears the saved host along with the session.
+- A saved login is never sent to a different host: if `BASE44_API_URL` points elsewhere, commands fail as "not logged in" rather than reusing the saved credentials against the wrong host, and the saved login is left intact.
+- Precedence for which host a command uses: `login --hostname` (only during the `login` invocation itself) > `BASE44_API_URL` environment variable > `.env` files > the host saved from a previous login.
 
 ## Session Management
 

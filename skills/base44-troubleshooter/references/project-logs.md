@@ -15,13 +15,13 @@ This command can run from a linked project, or outside a project when you pass `
 | Option | Description | Required |
 |--------|-------------|----------|
 | `--function <names>` | Filter by function name(s), comma-separated. If omitted, fetches logs for all functions in the current app | No |
-| `--since <datetime>` | Show logs from this time. ISO datetime or relative shorthand (e.g. `1h`, `30m`, `2d`). Cannot be combined with `--follow` | No |
+| `--since <datetime>` | Show logs from this time. ISO datetime or relative shorthand (e.g. `1h`, `30m`, `2d`). Combined with `--follow`, this switches that run to polling instead of streaming (see below) | No |
 | `--until <datetime>` | Show logs until this time. ISO datetime or relative shorthand (e.g. `1h`, `30m`, `2d`). Cannot be combined with `--follow` | No |
 | `--level <level>` | Filter by log level: `info`, `warning`, `error`, `debug` | No |
 | `-n, --limit <n>` | Number of results to return. **No default** — the CLI sends a limit only when you pass one, and a value above 500 is clamped down to 500 | No |
 | `--order <order>` | Sort order: `asc` or `desc`. Only affects a **multi-function** fetch (it orders the client-side merge); ignored when reading a single function. Cannot be combined with `--follow` | No |
-| `--env <env>` | Which deployment to read logs from: `preview` (current draft) or `prod` (published). Default: `preview` | No |
-| `-f, --follow` | Stream new logs as they arrive instead of a one-shot fetch. Realtime (sub-second) where the stream is available; where it cannot be opened the CLI polls instead (~20-30s lag). Cannot be combined with `--since`, `--until` or `--order` | No |
+| `--env <env>` | Which deployment to read logs from: `preview` (current draft) or `prod` (published). Omit to read both | No |
+| `-f, --follow` | Stream new logs as they arrive instead of a one-shot fetch. Realtime (sub-second) where the stream is available; where it cannot be opened the CLI polls instead (~20-30s lag). Cannot be combined with `--until` or `--order`; combined with `--since` it polls instead of streaming | No |
 
 ## Examples
 
@@ -64,6 +64,9 @@ npx base44 logs --follow
 
 # Stream one function's logs live
 npx base44 logs --follow --function my-function
+
+# --follow + --since: polls instead of opening a realtime stream
+npx base44 logs --follow --since 10m
 ```
 
 ## Notes
@@ -76,9 +79,9 @@ npx base44 logs --follow --function my-function
 - There is **no default page size**. The CLI sends a limit only when you pass one, and a `--limit` above 500 is clamped down to 500 — so do not plan on paging further back by raising the number. What you get when you omit it is not a fixed number: the runtime decides, and it may cap you at 500 anyway. Pass `--limit` when the count matters to you.
 - `--order` is only honored for the client-side merge of several functions. The server does not read it, so it is inert on a single-function fetch — the entries come back newest-first regardless.
 - The `--since` and `--until` values accept an ISO datetime, or a relative shorthand (e.g. `1h`, `30m`, `2d`) measured back from now. ISO values without a timezone are normalized to UTC (appends `Z`).
-- `--env` defaults to `preview`. If `prod` returns no logs, the app may not have been published yet — try `--env preview` to see draft logs.
+- Omitting `--env` reads **both** preview and prod logs — it is not a default of `preview`. Pass `--env preview` or `--env prod` to narrow to one deployment. If `--env prod` returns no logs, the app may not have been published yet — try `--env preview` to see draft logs.
 - **`No logs found matching the filters.` is ambiguous.** It means one of: the run has not been ingested yet (~20-30s; wait and re-run — *do not* change flags), there is no function by that name, or a `--function` filter dropped unstamped rows from a legacy per-function deployment. It never means "the app is healthy".
-- `--follow` streams logs indefinitely (oldest to newest) instead of a single fetch; it's incompatible with `--since`, `--until` and `--order`. A stream that is lost and cannot be re-established ends the command with an error rather than dropping to polling. See [Following logs live](#following-logs-live).
+- `--follow` streams logs indefinitely (oldest to newest) instead of a single fetch; `--until` and `--order` cannot be combined with it (both error out). `--since` *can* be combined with it — rather than erroring, the CLI falls back to polling for that run, since a live stream only carries what happens from now on. A stream that is lost and cannot be re-established ends the command with an error rather than dropping to polling. See [Following logs live](#following-logs-live).
 - Pass the global `--json` flag to emit each log entry as JSON instead of the human-readable format.
 - **With `--follow`, `--json` output is one JSON object per line, not one JSON document.** Parse it line by line as it arrives; there is no closing bracket, because a live tail never ends normally. Nothing goes to stderr. If the stream is lost, the error arrives as one more object on its own line and the process exits 1:
 
@@ -97,6 +100,13 @@ does not wait on log ingestion.
 
 `--follow` opens a realtime stream before it prints anything, and **that first attempt
 decides the mode for the whole run.**
+
+**`--since` was passed** — a stream only carries what happens from now on, so a request
+for the past skips the stream attempt entirely and polls from the start:
+
+```
+Warning: --since reads the past, so this run polls instead of streaming (lines may lag ~20-30s).
+```
 
 **The stream opens** — lines arrive **in under a second** of the invocation ending, and
 you stay in realtime for the rest of the run.

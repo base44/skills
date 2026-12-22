@@ -25,7 +25,7 @@ npx base44 functions deploy [names...] [options]
 2. Discovers functions from `entry.ts`/`entry.js` files
 3. Displays the count of functions to be deployed
 4. Uploads function code to Base44 sequentially
-5. Reports the results: deployed, unchanged, and failed counts
+5. Reports the results: deployed, unchanged, and failed counts, plus any server-reported warnings for a function (e.g. an `automations` entry in `function.jsonc` that the server did not create)
 6. If `--force` is used: also deletes remote functions that no longer exist locally
 
 ## Prerequisites
@@ -59,6 +59,19 @@ $ npx base44 functions deploy
 ✓ send-notification           deployed
 
 └ 2 deployed
+```
+
+A successful (or unchanged) deploy can still carry a warning from the server, printed right after that function's result line (text is server-controlled and varies; the CLI just prefixes it with the function name if the server didn't already):
+
+```bash
+$ npx base44 functions deploy
+
+◆ Found 1 function to deploy
+◇ [1/1] Deploying process-order...
+✓ process-order               deployed
+▲ process-order: automations not created (nightly) and none removed.
+
+└ 1 deployed
 ```
 
 With `--force`:
@@ -117,6 +130,7 @@ error: Function not found in project: nonexistent
 - This command deploys function code
 - Changes are applied to your Base44 project immediately
 - Deploy results per function: `deployed`, `unchanged`, or `error`
+- A `deployed` or `unchanged` result can still print one or more warning lines below it — these do not change the deploy's status or exit code, but call out something the server did differently than requested (e.g. an `automations` entry in `function.jsonc` that it did not create or remove). Always check for these, not just the top-line status
 - `--force` cannot be combined with specific function names
 - Make sure to test functions in a development environment first
 - Function definitions are located in the `base44/functions/` directory
