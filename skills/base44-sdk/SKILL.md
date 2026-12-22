@@ -160,7 +160,9 @@ Base44 SDK has unique method names. Do NOT assume patterns from Firebase, Supaba
 | `asServiceRole.connectors` | Shared/app-scoped OAuth tokens and metered connector calls (service role only) | [connectors.md](references/connectors.md) |
 | `asServiceRole.sso` | SSO token generation (service role only) | [sso.md](references/sso.md) |
 | `asServiceRole.browser` | Remote browser automation sessions (service role only) | [browser.md](references/browser.md) |
-| `asServiceRole.voice` | Live voice sessions, beta (service role only) | [voice.md](references/voice.md) |
+| `asServiceRole.voice` | Live voice sessions, beta (service role only) — replaced by `liveSessions`, which still works | [voice.md](references/voice.md) |
+| `asServiceRole.liveSessions` | Live voice **and video** sessions, beta (service role only) | [live-sessions.md](references/live-sessions.md) |
+| `payments.iap` (via `withIap()` from `@base44/sdk/iap`) | iOS in-app purchases: verify StoreKit purchases, check subscription access (server only, developer preview) | [payments.md](references/payments.md#in-app-purchases-ios) |
 
 For client setup and authentication modes, see [client.md](references/client.md).
 
@@ -253,7 +255,8 @@ const base44 = createClient({
 
 **External services?**
 - Send emails (now with HTML/text/attachments) → `integrations.Core.SendEmail()`
-- Upload files → `integrations.Core.UploadFile()`
+- Upload files → `integrations.Core.UploadFile()` (public) / `UploadPrivateFile()` (private, signed access via `CreateFileSignedUrl()`)
+- Organize uploads into named buckets with metadata, list/update/delete files by stable `file_id` → `integrations.Core.ListFiles()` / `UpdateFile()` / `DeleteFile()` (developer preview, see [integrations.md](references/integrations.md#file-buckets-developer-preview))
 - Custom APIs (OpenAPI-based) → `integrations.custom.call()`
 - Shared/app-scoped OAuth token (app builder's account) → `asServiceRole.connectors.getConnection()` (backend only)
 - Per-user OAuth (each app user's own account) → `connectors.connectAppUser()` (frontend) + `asServiceRole.connectors.getCurrentAppUserConnection()` (backend)
@@ -264,9 +267,11 @@ const base44 = createClient({
 - Accept one-time payments or subscriptions → `asServiceRole.payments.createCheckout()` (backend, creates it) + `payments.mountCheckout()` (frontend, renders it) — see [payments.md](references/payments.md)
 - Look up the current user's own purchases → `payments.listPurchases()`
 - Refund a payment or change a subscription → `asServiceRole.payments.refund()` / `cancelSubscription()` / `pauseSubscription()` / `resumeSubscription()` (backend only)
+- iOS in-app purchases (branded app, StoreKit) → `withIap()` from `@base44/sdk/iap`, then `base44.payments.iap.fulfillPurchase()` / `getEntitlements()` (backend only, developer preview) — see [payments.md](references/payments.md#in-app-purchases-ios)
 
-**Live voice?**
-- Voice conversation between an app user and an AI agent using the app's tools → `asServiceRole.voice.createSession()` (backend only, beta) — see [voice.md](references/voice.md)
+**Live voice or video?**
+- Voice (and optionally video) conversation between an app user and an AI agent using the app's tools → `asServiceRole.liveSessions.create()` (backend only, beta) — see [live-sessions.md](references/live-sessions.md)
+- Voice-only, existing code → `asServiceRole.voice.createSession()` still works, but prefer `liveSessions` for new code (see [voice.md](references/voice.md))
 
 **Tracking and analytics?**
 - Track custom events → `analytics.track()`
@@ -385,6 +390,8 @@ const token = await base44.asServiceRole.connectors.getAccessToken("slack");
 | `asServiceRole.connectors` (shared/app OAuth, metered calls) | No | Yes |
 | `asServiceRole.sso` | No | Yes |
 | `asServiceRole.browser` | No | Yes |
-| `asServiceRole.voice` (beta) | No | Yes |
+| `asServiceRole.voice` (beta, replaced by `liveSessions`) | No | Yes |
+| `asServiceRole.liveSessions` (beta) | No | Yes |
+| `payments.iap` (via `withIap()`, developer preview) | No | Yes |
 
 Backend functions `export default` an async request handler and use `createClientFromRequest(req)` to get a properly authenticated client.

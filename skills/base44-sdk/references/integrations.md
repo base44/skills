@@ -59,7 +59,7 @@ const response = await base44.integrations.Core.InvokeLLM({
 
 **Parameters:**
 - `prompt` (string, required): The prompt text to send to the model
-- `model` (string, optional): Override the app-level model setting for this call. One of: `gemini_3_8_flash`, `gpt_6_luna`, `claude-sonnet-5`, `claude_opus_5_5`, `gpt_6_sol`, `gpt_6_astra`, `claude_fable_5_1`, `glm_5_2`, `gemini_3_1_pro`, `gpt_5_4`, `claude_sonnet_4_6`, `claude_opus_4_6`, `claude_opus_4_7`, `claude_opus_4_8`, `claude_opus_5`, `gpt_5_6_terra`, `gpt_5_6_sol`, `gpt_5_6_luna`
+- `model` (string, optional): Override the app-level model setting for this call. One of: `gemini_3_8_flash`, `gpt_6_luna`, `claude-sonnet-5`, `claude_opus_5_5`, `gpt_6_sol`, `gpt_6_astra`, `claude_fable_5_1`, `glm_5_2`, `claude_fable_5_2`, `gpt_6_2_sol`, `gpt_6_2_astra`, `gpt_6_3_astra`, `gemini_3_1_pro`, `gpt_5_4`, `claude_sonnet_4_6`, `claude_opus_4_6`, `claude_opus_4_7`, `claude_opus_4_8`, `claude_opus_5`, `gpt_5_6_terra`, `gpt_5_6_sol`, `gpt_5_6_luna`
 - `add_context_from_internet` (boolean, optional): If true, uses Google Search/Maps/News for real-time context. Default `false`
 - `response_json_schema` (object, optional): JSON schema for structured output
 - `file_urls` (string[], optional): URLs of uploaded files for context. Don't use together with `add_context_from_internet`
@@ -132,7 +132,7 @@ Set at least one of `body`, `html`, or `text`.
 
 ### UploadFile (Public)
 
-Upload files to public storage.
+Upload files to public storage. `UploadPublicFile` is the same function under a more explicit name — both work identically.
 
 ```javascript
 const fileInput = document.querySelector('input[type="file"]');
@@ -140,6 +140,24 @@ const { file_url } = await base44.integrations.Core.UploadFile({
   file: fileInput.files[0]
 });
 console.log(file_url); // https://...uploaded_file.pdf
+```
+
+Anyone with the URL can open the file, even if the bucket's rules restrict listing.
+
+**Parameters:**
+- `file` (`File`, required): The file to upload
+- `bucket` (string, optional): Bucket name (1–100 letters, digits, or underscores). Omit to use the default bucket. *Developer preview — requires [file buckets](#file-buckets-developer-preview) to be enabled*
+- `data` (object, optional): JSON metadata for the file, up to 16,384 bytes and 8 levels deep. Bucket rules can use top-level keys. *Developer preview*
+
+**Returns:** `{ file_url, file_id? }` — `file_id` is a stable ID to store on a record's file field, absent for guest uploads and when file buckets are disabled.
+
+```javascript
+// Store a public product photo in a bucket
+const photo = await base44.integrations.Core.UploadPublicFile({
+  file,
+  bucket: "Products",
+  data: { sku: "SKU-1" },
+});
 ```
 
 ### UploadPrivateFile
@@ -160,9 +178,28 @@ const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({
 console.log(signed_url); // Temporary URL to access the private file
 ```
 
+**Parameters:**
+- `file` (`File`, required): The file to upload
+- `bucket` (string, optional): Bucket name. Omit to use the default bucket. The bucket's rules control direct file access and can check metadata (e.g. `data.team`). *Developer preview*
+- `data` (object, optional): JSON metadata, up to 16,384 bytes and 8 levels deep. *Developer preview*
+
+**Returns:** `{ file_uri, file_id? }`. Store the stable `file_id` in a record's file field when available — the ID survives visibility changes, and readers of that field can open the file through the record's `_file_links` (see [entities.md](entities.md#file-links-_file_links)). For direct access, pass the file ID or storage URI to `CreateFileSignedUrl()`.
+
+```javascript
+// Attach a receipt to an expense
+const upload = await base44.integrations.Core.UploadPrivateFile({
+  file,
+  bucket: "Receipts",
+  data: { category: "travel" },
+});
+await base44.entities.Expense.update(expenseId, {
+  receipt: upload.file_id ?? upload.file_uri,
+});
+```
+
 ### CreateFileSignedUrl
 
-Generate temporary access links for private files.
+Generate temporary access links for private files. Pass the result of `UploadPrivateFile()` directly, or supply a `file_uri` and/or `file_id` from `ListFiles()`. With file buckets enabled, the server uses `file_id` whenever present and checks the bucket's read rule — a failed ID lookup or permission check never falls back to the URI. With file buckets disabled, the server uses `file_uri` and ignores the ID.
 
 ```javascript
 const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({
@@ -171,9 +208,123 @@ const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({
 });
 ```
 
-**Parameters:**
-- `file_uri` (string, required): URI from UploadPrivateFile
+```javascript
+// Sign a private file by ID with file buckets enabled
+const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({
+  file_id: "6b280d6c454c3030b44780bf",
+});
+```
+
+**Parameters:** supply at least one of `file_uri`/`file_id`.
+- `file_uri` (string, optional): URI from `UploadPrivateFile()` or `ListFiles()`
+- `file_id` (string, optional): Stable ID of the private file. Takes precedence over `file_uri` when file buckets are enabled. *Developer preview*
 - `expires_in` (number, optional): Expiration time in seconds, from 60 to 3600 (default: 300)
+
+**Throws:** `file_buckets_not_enabled` (only an ID was supplied and the app requires a file URI), `invalid_inputs`, `file_not_found`, `file_bucket_access_denied`, `private_file_check_unavailable`, `file_record_unavailable`, `file_bucket_unavailable`, `storage_unavailable`.
+
+### File Buckets (Developer Preview)
+
+File buckets are an alpha feature — organize uploads into named buckets with JSON metadata, list and page through a bucket's files, update a file's metadata, delete files, and get stable `file_id`s that survive visibility changes and can be linked from entity records (see [entities.md](entities.md#file-links-_file_links)). Requires file buckets to be enabled for the app.
+
+#### ListFiles
+
+Lists files the current user can read in a named bucket, newest first.
+
+```javascript
+let cursor;
+do {
+  const page = await base44.integrations.Core.ListFiles({
+    bucket: "Receipts",
+    limit: 50,
+    cursor,
+  });
+  for (const file of page.files) {
+    console.log(file.file_id, file.name);
+  }
+  cursor = page.next_cursor ?? undefined;
+} while (cursor);
+```
+
+**Parameters:**
+- `bucket` (string, required): Name of the bucket to list
+- `limit` (number, optional): Max files to return, 1–200 (default: 100)
+- `cursor` (string, optional): `next_cursor` from the previous page (same bucket, account, and current user)
+
+**Returns:** `{ files: FileItem[], next_cursor: string | null }`.
+
+**Throws:** `file_buckets_not_enabled`, `invalid_inputs`, `invalid_cursor`, `file_bucket_unavailable`, `file_record_unavailable`.
+
+#### UpdateFile
+
+Replaces a file's metadata. The bucket's update rule must allow both the old and new metadata. Pass the entire object to keep existing keys, or `{}` to clear all metadata. The file ID, contents, bucket, and visibility stay the same.
+
+```javascript
+// Keep the current metadata and mark a receipt as paid
+const core = base44.integrations.Core;
+const { files } = await core.ListFiles({ bucket: "Receipts", limit: 1 });
+const receipt = files[0];
+if (receipt) {
+  await core.UpdateFile({
+    file_id: receipt.file_id,
+    data: { ...receipt.data, paid: true },
+  });
+}
+```
+
+**Parameters:**
+- `file_id` (string, required): Stable ID returned by an upload or `ListFiles()`
+- `data` (object, required): Replacement metadata, up to 16,384 bytes and 8 levels deep
+
+**Returns:** `{ file_id, updated: true }`.
+
+**Throws:** `file_buckets_not_enabled`, `file_bucket_access_denied`, `file_not_found`, `file_bucket_unavailable`, `file_record_unavailable`, `invalid_inputs`, `file_changed` (the file changed during the update — refresh and retry).
+
+#### DeleteFile
+
+Permanently deletes a file and its stored metadata. This leaves any references in entity records and user profiles untouched — remove those references first to avoid broken attachments.
+
+```javascript
+const { deleted } = await base44.integrations.Core.DeleteFile({ file_id: fileId });
+```
+
+**Parameters:**
+- `file_id` (string, required): ID of the file to delete
+
+**Returns:** `{ file_id, deleted: true }`.
+
+**Throws:** `file_buckets_not_enabled`, `file_bucket_access_denied`, `file_not_found`, `file_bucket_unavailable`, `file_record_unavailable`, `invalid_inputs`, `file_switch_in_progress` (refresh and retry), `file_storage_step_failed`.
+
+#### SetFilesVisibility
+
+Makes up to 20 of the app's public files private in one call. **Requires service role authentication** — call it on `base44.asServiceRole.integrations.Core` from a backend function.
+
+Use this when files were stored with `UploadFile()` but should not be public (e.g. documents app users uploaded). Each file moves to private storage and its public copy is deleted, so its old URL stops working — use the returned `file_uri` with `CreateFileSignedUrl()` to grant access. Records that still hold the old URL aren't updated automatically; save the new `file_uri` in their place. Each file gets its own result — a file that can't be moved doesn't stop the others, and its result has an `error` instead of `file_uri`. Calling again with an already-moved URL is safe.
+
+```javascript
+const { results } = await base44.asServiceRole.integrations.Core.SetFilesVisibility({
+  file_urls: documents.map((doc) => doc.file_url),
+  visibility: "private",
+});
+
+for (const [i, result] of results.entries()) {
+  if (result.error) {
+    console.error(`Couldn't move ${result.file_url}: ${result.error.message}`);
+    continue;
+  }
+  await base44.asServiceRole.entities.Document.update(documents[i].id, {
+    file_url: null,
+    file_uri: result.file_uri,
+  });
+}
+```
+
+**Parameters:**
+- `file_urls` (string[], required): URLs of the app's public files to change, 1–20 entries
+- `visibility` (`"private"`, required): Only `"private"` is supported
+
+**Returns:** `{ results: [{ file_url, file_uri: string | null, error: { code, message } | null }] }` — `error.code` is one of `unsupported_file` (not a public file this app stores with Base44), `file_too_large` (over 40 MB — re-upload with `UploadPrivateFile()` instead), `move_failed` (retry by sending the same URL again).
+
+**Throws:** `service_role_required`, `qa_not_checked` (the call came from a Tester QA check, which doesn't make files private).
 
 ### ExtractDataFromUploadedFile
 
@@ -279,7 +430,7 @@ interface InvokeLLMParams {
   /** The prompt text to send to the model. */
   prompt: string;
   /** Optional model override for this call (app-level model setting is used otherwise). */
-  model?: 'gemini_3_8_flash' | 'gpt_6_luna' | 'claude-sonnet-5' | 'claude_opus_5_5' | 'gpt_6_sol' | 'gpt_6_astra' | 'claude_fable_5_1' | 'glm_5_2' | 'gemini_3_1_pro' | 'gpt_5_4' | 'claude_sonnet_4_6' | 'claude_opus_4_6' | 'claude_opus_4_7' | 'claude_opus_4_8' | 'claude_opus_5' | 'gpt_5_6_terra' | 'gpt_5_6_sol' | 'gpt_5_6_luna';
+  model?: 'gemini_3_8_flash' | 'gpt_6_luna' | 'claude-sonnet-5' | 'claude_opus_5_5' | 'gpt_6_sol' | 'gpt_6_astra' | 'claude_fable_5_1' | 'glm_5_2' | 'claude_fable_5_2' | 'gpt_6_2_sol' | 'gpt_6_2_astra' | 'gpt_6_3_astra' | 'gemini_3_1_pro' | 'gpt_5_4' | 'claude_sonnet_4_6' | 'claude_opus_4_6' | 'claude_opus_4_7' | 'claude_opus_4_8' | 'claude_opus_5' | 'gpt_5_6_terra' | 'gpt_5_6_sol' | 'gpt_5_6_luna';
   /** If true, uses Google Search/Maps/News for real-time context. Default false. */
   add_context_from_internet?: boolean;
   /** JSON schema for structured output. If provided, returns object instead of string. */
@@ -302,16 +453,22 @@ interface GenerateImageResult {
   url: string;
 }
 
-/** Parameters for the UploadFile function. */
+/** Parameters for the UploadFile function (public upload). Same shape for UploadPrivateFile. */
 interface UploadFileParams {
   /** The file object to upload. */
   file: File;
+  /** Bucket name, 1-100 letters/digits/underscores. Omit for the default bucket. @alpha Developer preview. */
+  bucket?: string;
+  /** JSON metadata, up to 16,384 bytes and 8 levels deep. Bucket rules can use top-level keys. @alpha Developer preview. */
+  data?: Record<string, unknown>;
 }
 
 /** Result from UploadFile. */
 interface UploadFileResult {
-  /** URL of the uploaded file. */
+  /** Public URL. Anyone with this URL can open the file. */
   file_url: string;
+  /** Stable ID to store in a record's file field. Absent for guest uploads and when file buckets are disabled. @alpha Developer preview. */
+  file_id?: string;
 }
 
 /** A file to attach to an email. */
@@ -354,18 +511,26 @@ interface ExtractDataFromUploadedFileParams {
 interface UploadPrivateFileParams {
   /** The file object to upload. */
   file: File;
+  /** Bucket name. Omit for the default bucket. @alpha Developer preview. */
+  bucket?: string;
+  /** JSON metadata, up to 16,384 bytes and 8 levels deep. @alpha Developer preview. */
+  data?: Record<string, unknown>;
 }
 
 /** Result from UploadPrivateFile. */
 interface UploadPrivateFileResult {
   /** URI of the private file (used for signed URLs). */
   file_uri: string;
+  /** Stable ID to store in a record's file field. Absent for guest uploads and when file buckets are disabled. @alpha Developer preview. */
+  file_id?: string;
 }
 
-/** Parameters for CreateFileSignedUrl. */
+/** Parameters for CreateFileSignedUrl. Supply at least one of file_uri/file_id. */
 interface CreateFileSignedUrlParams {
-  /** URI from UploadPrivateFile. */
-  file_uri: string;
+  /** URI of the uploaded private file. */
+  file_uri?: string;
+  /** Stable ID of the private file. Takes precedence over file_uri when file buckets are enabled. @alpha Developer preview. */
+  file_id?: string;
   /** Expiration time in seconds, from 60 to 3600 (default: 300). */
   expires_in?: number;
 }
@@ -374,6 +539,101 @@ interface CreateFileSignedUrlParams {
 interface CreateFileSignedUrlResult {
   /** Temporary signed URL to access the file. */
   signed_url: string;
+}
+
+/**
+ * A file returned by ListFiles().
+ * @alpha Developer preview. Requires file buckets to be enabled for the app.
+ */
+interface FileItem {
+  /** Stable ID for file operations and record attachments. */
+  file_id: string;
+  /** Current storage URI. Changing visibility can change this URI. */
+  file_uri: string;
+  /** Name of the file's bucket. */
+  bucket: string;
+  name: string;
+  /** File size in bytes. */
+  size: number;
+  /** MIME type of the file, such as "application/pdf". */
+  content_type: string;
+  created_date: string;
+  /** App user ID of the uploader, or null if the upload has no associated user. */
+  created_by_id: string | null;
+  /** JSON metadata stored with the file. */
+  data: Record<string, unknown>;
+  visibility: "private" | "public";
+  /** Folder label, or null if the file has no folder. */
+  folder: string | null;
+  /** Public URL of the file. Only set when visibility is "public". */
+  file_url?: string;
+}
+
+/** Parameters for listing files in a bucket. @alpha Developer preview. */
+interface ListFilesParams {
+  bucket: string;
+  /** 1 to 200. Defaults to 100. */
+  limit?: number;
+  /** next_cursor from the previous page, for the same bucket, account, and current user. */
+  cursor?: string;
+}
+
+/** One page of files in a bucket. @alpha Developer preview. */
+interface ListFilesResult {
+  files: FileItem[];
+  next_cursor: string | null;
+}
+
+/** Parameters for replacing a file's metadata. @alpha Developer preview. */
+interface UpdateFileParams {
+  file_id: string;
+  /** Replacement metadata, up to 16,384 bytes and 8 levels deep. Pass {} to clear it. */
+  data: Record<string, unknown>;
+}
+
+/** Confirmation of a metadata update. @alpha Developer preview. */
+interface UpdateFileResult {
+  file_id: string;
+  updated: true;
+}
+
+/** Parameters for deleting a file. @alpha Developer preview. */
+interface DeleteFileParams {
+  file_id: string;
+}
+
+/** Confirmation of a file deletion. @alpha Developer preview. */
+interface DeleteFileResult {
+  file_id: string;
+  deleted: true;
+}
+
+/** Parameters for the SetFilesVisibility function. Service role only. */
+interface SetFilesVisibilityParams {
+  /** URLs of the app's public files to change, as UploadFile() returned them. 1 to 20 URLs. */
+  file_urls: string[];
+  /** Only 'private' is supported. */
+  visibility: "private";
+}
+
+/** Why SetFilesVisibility couldn't move a file. */
+interface SetFilesVisibilityError {
+  code: "unsupported_file" | "file_too_large" | "move_failed";
+  /** A readable explanation. Branch on code, not on this text. */
+  message: string;
+}
+
+/** The outcome for one file sent to SetFilesVisibility. */
+interface SetFilesVisibilityFileResult {
+  file_url: string;
+  /** URI in private storage, for CreateFileSignedUrl(). null when the file couldn't be moved. */
+  file_uri: string | null;
+  error: SetFilesVisibilityError | null;
+}
+
+interface SetFilesVisibilityResult {
+  /** One result per URL sent, in the same order. */
+  results: SetFilesVisibilityFileResult[];
 }
 ```
 
@@ -384,11 +644,21 @@ interface CreateFileSignedUrlResult {
 interface CoreIntegrations {
   InvokeLLM(params: InvokeLLMParams): Promise<string | object>;
   GenerateImage(params: GenerateImageParams): Promise<GenerateImageResult>;
+  /** Alias of UploadPublicFile. */
   UploadFile(params: UploadFileParams): Promise<UploadFileResult>;
+  UploadPublicFile(params: UploadFileParams): Promise<UploadFileResult>;
   SendEmail(params: SendEmailParams): Promise<any>;
   ExtractDataFromUploadedFile(params: ExtractDataFromUploadedFileParams): Promise<object>;
   UploadPrivateFile(params: UploadPrivateFileParams): Promise<UploadPrivateFileResult>;
   CreateFileSignedUrl(params: CreateFileSignedUrlParams): Promise<CreateFileSignedUrlResult>;
+  /** @alpha Developer preview. Requires file buckets to be enabled for the app. */
+  UpdateFile(params: UpdateFileParams): Promise<UpdateFileResult>;
+  /** @alpha Developer preview. Requires file buckets to be enabled for the app. */
+  DeleteFile(params: DeleteFileParams): Promise<DeleteFileResult>;
+  /** @alpha Developer preview. Requires file buckets to be enabled for the app. */
+  ListFiles(params: ListFilesParams): Promise<ListFilesResult>;
+  /** Service role only (base44.asServiceRole.integrations.Core). */
+  SetFilesVisibility(params: SetFilesVisibilityParams): Promise<SetFilesVisibilityResult>;
 }
 ```
 

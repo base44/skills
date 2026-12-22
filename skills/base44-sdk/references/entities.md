@@ -9,6 +9,7 @@ CRUD operations on data models. Access via `base44.entities.EntityName.method()`
 - [Cursor Pagination](#cursor-pagination)
 - [Count and Aggregate](#count-and-aggregate)
 - [Upsert](#upsert)
+- [File Links (`_file_links`)](#file-links-_file_links)
 - [User Entity](#user-entity)
 - [Service Role Access](#service-role-access)
 - [Permissions (RLS & FLS)](#permissions-rls--fls)
@@ -307,6 +308,34 @@ unsubscribe();
 }
 ```
 
+## File Links (`_file_links`)
+
+> **Developer preview.** Requires [file buckets](integrations.md#file-buckets-developer-preview) to be enabled for the app.
+
+When file buckets are enabled, `get()`, `list()`, and `filter()` can return a `_file_links` field on each record, with links and display metadata for that record's readable file attachments (fields with `"format": "file"`). The record's own field still holds the stored file ID (or array of IDs) — `_file_links` is additional, not a replacement. If your schema already defines a field named `_file_links`, the server leaves it alone and doesn't add this one.
+
+- `_file_links.fields` — links keyed by field name. A single-file field gives one link; an array field gives an array of links in the same order as the stored IDs, with `null` where no link was made.
+- `_file_links.metadata` — `{ name, content_type }` keyed by file ID, for every file ID referenced in `fields`.
+- `_file_links.expires_at` — ISO 8601 UTC timestamp. Private links expire on this schedule; read the record again before then to refresh them. Public URLs don't expire on this schedule.
+
+Each response resolves up to 100 distinct file IDs — read a smaller page if a link is missing.
+
+```javascript
+// Look up the link by field name and the file details by ID
+const invoice = await base44.entities.Invoice.get("invoice-123");
+const pdfLink = invoice._file_links?.fields.pdf;
+const pdf = invoice.pdf ? invoice._file_links?.metadata?.[invoice.pdf] : undefined;
+const label = pdfLink ? pdf?.name ?? "View attachment" : undefined;
+```
+
+```javascript
+// Read the links on a page of records
+const page = await base44.entities.Invoice.list({ limit: 20 });
+for (const invoice of page.items) {
+  const pdfLink = invoice._file_links?.fields.pdf;
+}
+```
+
 ## User Entity
 
 Every app has a built-in `User` entity with special rules:
@@ -406,6 +435,30 @@ interface ImportResult<T = any> {
   details: string | null;
   /** Array of created entity objects when successful, or null on error. */
   output: T[] | null;
+}
+
+/**
+ * Links and display metadata for a record's visible file attachments. See [File Links](#file-links-_file_links).
+ *
+ * @alpha Developer preview. Requires file buckets to be enabled for the app.
+ */
+interface EntityFileLinks {
+  /** ISO 8601 UTC timestamp for refreshing private links. Public URLs don't expire on this schedule. */
+  expires_at: string;
+  /** Links keyed by field name with "format": "file". An array field gives an array in the same order as the stored values, with null where no link was made. */
+  fields: Record<string, string | (string | null)[] | undefined>;
+  /** File name (name) and MIME type (content_type) keyed by file ID. Only files linked on this record have entries. */
+  metadata?: Record<string, { name: string; content_type: string } | undefined>;
+}
+
+/**
+ * Fields the server can add to a record returned by get(), list(), or filter().
+ *
+ * @alpha Developer preview. Requires file buckets to be enabled for the app.
+ */
+interface EntityReadExtraFields {
+  /** Links and metadata for readable file fields when file buckets are enabled. If your schema defines _file_links, the field keeps its original type and value. */
+  _file_links?: EntityFileLinks;
 }
 ```
 
@@ -574,39 +627,47 @@ type EntityRecord = {
 ```typescript
 /** Entity handler providing CRUD operations for a specific entity type. */
 interface EntityHandler<T = any> {
-  /** Lists records (legacy array pagination). Kept for existing code; prefer a cursor for pagination. */
+  /**
+   * Lists records (legacy array pagination). Kept for existing code; prefer a cursor for pagination.
+   * With file buckets enabled, each record can include `_file_links` (see EntityReadExtraFields).
+   */
   list<K extends keyof T = keyof T>(
     sort?: SortField<T>,
     limit?: number,
     skip?: number,
     fields?: K[]
-  ): Promise<Pick<T, K>[]>;
-  /** Lists one cursor page of records. */
-  list<K extends keyof T = keyof T>(options: EntityListOptions<T, K>): Promise<EntityPage<Pick<T, K>>>;
+  ): Promise<(Pick<T, K> & Omit<EntityReadExtraFields, keyof T>)[]>;
+  /** Lists one cursor page of records. With file buckets enabled, records can include `_file_links`. */
+  list<K extends keyof T = keyof T>(
+    options: EntityListOptions<T, K>
+  ): Promise<EntityPage<Pick<T, K> & Omit<EntityReadExtraFields, keyof T>>>;
   /** Lists one cursor page of a field's distinct values. */
   list<K extends keyof T>(options: EntityDistinctOptions<T, K>): Promise<EntityPage<T[K]>>;
 
-  /** Filters records based on a query (legacy array pagination). Kept for existing code; prefer a cursor for pagination. */
+  /**
+   * Filters records based on a query (legacy array pagination). Kept for existing code; prefer a cursor for pagination.
+   * With file buckets enabled, each record can include `_file_links`.
+   */
   filter<K extends keyof T = keyof T>(
     query: EntityFilterQuery<T>,
     sort?: SortField<T>,
     limit?: number,
     skip?: number,
     fields?: K[]
-  ): Promise<Pick<T, K>[]>;
-  /** Filters records and returns one cursor page. */
+  ): Promise<(Pick<T, K> & Omit<EntityReadExtraFields, keyof T>)[]>;
+  /** Filters records and returns one cursor page. With file buckets enabled, records can include `_file_links`. */
   filter<K extends keyof T = keyof T>(
     query: EntityFilterQuery<T>,
     options: EntityListOptions<T, K>
-  ): Promise<EntityPage<Pick<T, K>>>;
+  ): Promise<EntityPage<Pick<T, K> & Omit<EntityReadExtraFields, keyof T>>>;
   /** Filters records and returns one cursor page of a field's distinct values. */
   filter<K extends keyof T>(
     query: EntityFilterQuery<T>,
     options: EntityDistinctOptions<T, K>
   ): Promise<EntityPage<T[K]>>;
 
-  /** Gets a single record by ID. */
-  get(id: string): Promise<T>;
+  /** Gets a single record by ID. With file buckets enabled, the record can include `_file_links`. */
+  get(id: string): Promise<T & Omit<EntityReadExtraFields, keyof T>>;
 
   /** Creates a new record. */
   create(data: Partial<T>): Promise<T>;

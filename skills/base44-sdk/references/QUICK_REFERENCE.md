@@ -37,7 +37,7 @@ list({sort?, limit?, cursor?, fields?}) → Promise<EntityPage<Pick<T, K>>>     
 list({distinct, limit?, cursor?}) → Promise<EntityPage<T[K]>>  // distinct values, default 100, max 1,000
 filter(query, sort?, limit?, skip?, fields?) → Promise<Pick<T, K>[]>  // legacy array form
 filter(query, {sort?, limit?, cursor?, fields?}) → Promise<EntityPage<Pick<T, K>>>  // cursor form
-get(id) → Promise<T>
+get(id) → Promise<T>                                           // list/filter/get records can include _file_links with file buckets enabled (preview)
 update(id, data) → Promise<T>
 updateMany(query, mongoUpdateOp) → Promise<UpdateManyResult>   // $set/$rename/$unset/$inc/$mul/$min/$max/$currentDate/$addToSet/$push/$pull; batched 500/call, check has_more
 bulkUpdate(dataArray) → Promise<T[]>                           // each item must have id; up to 500; not a transaction
@@ -74,11 +74,19 @@ InvokeLLM({prompt, model?, add_context_from_internet?, response_json_schema?, fi
 GenerateImage({prompt, existing_image_urls?}) → Promise<{url}>   // existing_image_urls: edit/reference existing images
 GenerateSpeech({text, voice?, language_code?}) → Promise<{url}>   // stored MP3; voices river (default), honey, sunny, storm, spark; ≤5,000 chars
 SendEmail({to, subject, body?, html?, text?, from_name?, attachments?}) → Promise<any>  // set at least one of body/html/text; attachments: up to 5 files, 5MB each/10MB total
-UploadFile({file}) → Promise<{file_url}>
-UploadPrivateFile({file}) → Promise<{file_uri}>
-CreateFileSignedUrl({file_uri, expires_in?}) → Promise<{signed_url}>
+UploadFile({file, bucket?, data?}) → Promise<{file_url, file_id?}>     // alias: UploadPublicFile; bucket/data/file_id are developer preview (file buckets)
+UploadPrivateFile({file, bucket?, data?}) → Promise<{file_uri, file_id?}>
+CreateFileSignedUrl({file_uri?, file_id?, expires_in?}) → Promise<{signed_url}>   // at least one of file_uri/file_id; file_id is developer preview
 ExtractDataFromUploadedFile({file_url, json_schema}) → Promise<object>
 ```
+
+**File buckets (developer preview)** — also on `base44.integrations.Core`:
+```
+ListFiles({bucket, limit?, cursor?}) → Promise<{files: FileItem[], next_cursor}>
+UpdateFile({file_id, data}) → Promise<{file_id, updated: true}>
+DeleteFile({file_id}) → Promise<{file_id, deleted: true}>
+```
+`SetFilesVisibility({file_urls, visibility: 'private'})` — service role only (`asServiceRole.integrations.Core`), moves up to 20 public files to private storage.
 
 Also available as `base44.asServiceRole.integrations.*` with elevated permissions.
 
@@ -124,11 +132,23 @@ cancelSubscription(subscriptionId, {at_period_end?}?) / pauseSubscription(subscr
 
 One provider per app: Stripe (redirect+embedded, refunds, cancel now/period-end, pause/resume) | PayPal (embedded only, refunds, cancel now only, pause/resume) | Base44 Payments/Wix (redirect+embedded for one-time payments, refunds, cancel now/period-end, pause/resume). See [payments.md](payments.md).
 
+**iOS in-app purchases (`base44.payments.iap`, developer preview)** — backend only, from `@base44/sdk/iap`:
+```
+import { withIap } from "@base44/sdk/iap";
+const base44 = withIap(createClientFromRequest(request), {bundleId, appAppleId, products, subscriptionKey?});
+
+getAccountToken() → Promise<string>
+fulfillPurchase({signedTransaction}) → Promise<{fulfilled: true, transactionId, environment}>
+getEntitlements({environment?}?) → Promise<{environment, credits, unlocks, subscriptions}>  // defaults to Production
+handleNotification({signedPayload}) → Promise<void>   // App Store Server Notifications V2 webhook
+```
+Also exports `APPLE_PURCHASE_SCHEMAS` (entity definitions to deploy), `createAppleProductCatalog()` (App Store Connect setup), and `appAccountTokenFor()`/`createApplePurchaseVerifier()`/`createAppleSubscriptionService()` for custom delivery. See [payments.md](payments.md#in-app-purchases-ios).
+
 ---
 
 ## Voice (`base44.asServiceRole.voice.*`)
 
-**Backend only, beta.**
+**Backend only, beta. Replaced by `liveSessions` below, which still works.**
 
 ```
 createSession({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceModel?, agentModel?, voice?, initialMessages?}) → Promise<{sessionId, sdp, expiresAt, environment}>
@@ -136,6 +156,19 @@ endSession(sessionId) → Promise<void>
 ```
 
 Frontend client creates a WebRTC SDP offer and posts it to a backend function; `createSession()` returns the SDP answer. Audio flows directly between frontend client and model — your backend never touches it. See [voice.md](voice.md).
+
+---
+
+## Live Sessions (`base44.asServiceRole.liveSessions.*`)
+
+**Backend only, beta.** Same mechanics as Voice above (and the same `VoiceSession` result shape), plus video.
+
+```
+create({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceModel?, agentModel?, voice?, initialMessages?, video?}) → Promise<{sessionId, sdp, expiresAt, environment}>
+end(sessionId) → Promise<void>
+```
+
+`video: true` requires the SDP offer to have a video track (and vice versa) — mismatches reject with `video_offer_mismatch`. A video session bills at the video rate for its whole length. See [live-sessions.md](live-sessions.md).
 
 ---
 

@@ -7,6 +7,7 @@ Accept one-time payments and subscriptions through the app's connected payment p
 - [Providers](#providers)
 - [Methods (`base44.payments`)](#methods-base44payments)
 - [Service Role Methods (`base44.asServiceRole.payments`)](#service-role-methods-base44asservicerolepayments)
+- [In-App Purchases (iOS)](#in-app-purchases-ios)
 - [Error Handling](#error-handling)
 - [Notes](#notes)
 - [Type Definitions](#type-definitions)
@@ -31,6 +32,8 @@ Two authentication modes expose **different method sets**:
 | Where | Frontend (browser) | Backend functions only |
 
 Checkouts are always **created with the service role** (`createCheckout`) — only a backend function can create one. The result (or, for PayPal, an on-click spec) is then passed to `base44.payments.mountCheckout()` on the page, or the buyer is redirected to `redirect_url`.
+
+For a **branded iOS app**, use `withIap()` from `@base44/sdk/iap` in backend code to add `base44.payments.iap` for verifying StoreKit purchases directly, alongside the existing checkout provider. See [In-App Purchases (iOS)](#in-app-purchases-ios).
 
 ## Providers
 
@@ -407,6 +410,96 @@ await base44.asServiceRole.payments.resumeSubscription(subscriptionId);
 
 ---
 
+## In-App Purchases (iOS)
+
+> **Server-only, developer preview.** Import from `@base44/sdk/iap`, a separate entry point from `@base44/sdk`. `withIap()` requires service role access (a client built with `createClientFromRequest()` in a backend function).
+
+The hosted paywall uses `window.base44NativeBridge.iap` for checkout in a branded iOS app. In backend code, `withIap()` extends the request's client with `base44.payments.iap`, for verifying [StoreKit](https://developer.apple.com/documentation/storekit/in-app-purchase) purchases, checking subscription access, and processing Apple's server notifications. The original client and web checkout are unchanged. Configure direct purchases with Family Sharing off.
+
+### Setup
+
+1. **Configure products in App Store Connect.** For owner-approved draft creation, call `createAppleProductCatalog({ appAppleId, issuerId, keyId, signingKey })` (imported from `@base44/sdk/iap`) with an App Store Connect team API key, in a separate setup operation. Use `createProduct` for credit packs and permanent unlocks, or `createSubscriptionGroup` and `createSubscription` for plans. The owner completes pricing, localization, availability, and review.
+2. **Deploy the protected entities.** Save each definition from `APPLE_PURCHASE_SCHEMAS` (exported by `@base44/sdk/iap`) as `base44/entities/<name>.jsonc` — `ApplePurchaseGrant` and `ApplePurchaseEvent`. Both are service-role-only (only the service role can read or write these records). When upgrading from an earlier preview, add `status`, `purchaseDate`, `expiresDate`, and `signedDate` to the existing grant schema, keep the records, and sync current signed transactions again.
+3. **Create a client per request** with `withIap()` and your server-defined products. Keep retired products in the config so restores keep working. Existing products and subscriptions use Apple-signed transactions by default — this works in Sandbox and Production without an App Store Server API key.
+
+```javascript
+import { createClientFromRequest } from "@base44/sdk";
+import { withIap } from "@base44/sdk/iap";
+
+const base44 = withIap(createClientFromRequest(request), {
+  bundleId: "com.example.shop",
+  appAppleId: 123456789,
+  products: {
+    "shop.credits.10": { type: "Consumable", credits: 10 },
+    "shop.unlock": { type: "Non-Consumable" },
+    "shop.pro.monthly": { type: "Auto-Renewable Subscription" },
+  },
+});
+```
+
+### Purchase flow
+
+| When | Call on the server |
+| --- | --- |
+| Before checkout | Pass the current user's `await base44.payments.iap.getAccountToken()` to the bridge as `appAccountToken`. |
+| Completed, restored, or unfinished purchase | Return `await base44.payments.iap.fulfillPurchase({ signedTransaction: jws })`. Call `finishTransaction` on the device only for a matching transaction ID with `fulfilled === true`. Retry unfinished deliveries on sign-in or relaunch. |
+| On launch, foreground, or restore | Send each signed subscription transaction from the device to the same fulfillment handler. The SDK checks the buyer and the paid period. |
+| Before granting access | Call `await base44.payments.iap.getEntitlements()`. Check `unlocks` or match an active subscription's product ID. Retry failed checks without extending access. |
+| Apple webhook | Configure [App Store Server Notifications V2](https://developer.apple.com/documentation/appstoreservernotifications) for both environments. In a dedicated public handler, acknowledge Apple's POST only after `await base44.payments.iap.handleNotification({ signedPayload })` verifies and records the event. |
+
+Apple's signed transaction determines the environment for every buyer — the same account can hold separate Sandbox and Production purchases. The default entitlement read returns Production; use `await base44.payments.iap.getEntitlements({ environment: "Sandbox" })` for test access. Keep that choice on the server and keep test benefits separate from paid access.
+
+```javascript
+// Deliver an authenticated purchase
+import { createClientFromRequest } from "@base44/sdk";
+import { withIap } from "@base44/sdk/iap";
+
+const base44 = withIap(createClientFromRequest(request), {
+  bundleId: "com.example.shop", appAppleId: 123456789,
+  products: { "shop.credits": { type: "Consumable", credits: 10 } },
+});
+const { signedTransaction } = await request.json();
+const acknowledgment = await base44.payments.iap.fulfillPurchase({ signedTransaction });
+```
+
+### Subscriptions
+
+By default, the SDK uses the latest verified period that has started. Access ends at its signed expiry, even if auto-renewal was enabled — canceling renewal preserves paid time. Device transactions and verified notifications for an enrolled buyer supply updates. A refund affects its own period. Without a fresh transaction or notification, the SDK can't detect changes before expiry or extend access past it.
+
+For live status and billing grace, add `subscriptionKey: { issuerId, keyId, signingKey }` to the server config using an [In-App Purchase key](https://developer.apple.com/documentation/appstoreserverapi/creating-api-keys-to-authorize-api-requests). When configured, the SDK asks Apple for each enrolled subscription during entitlement reads — an unavailable or invalid response fails the read. Retry in the same mode.
+
+### One-time purchases
+
+The `credits` total counts each purchase once — subtract server-recorded spending per user and environment yourself, and never credit a second balance on acknowledgment. Refunds (including partial refunds) and revocations remove the entire one-time grant even if received before delivery; a signed reversal restores it. Apps that prorate credits need their own reconciliation policy.
+
+### Methods (`base44.payments.iap`)
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `getAccountToken()` | `Promise<string>` | Derives the current user's stable account token (UUID) to pass to StoreKit as `appAccountToken` |
+| `fulfillPurchase({ signedTransaction })` | `Promise<ApplePurchaseAcknowledgment>` | Verifies and records a signed purchase, restore, or renewal for the current user. Repeating delivery returns an acknowledgment for the same transaction |
+| `getEntitlements(options?)` | `Promise<AppleEntitlements>` | Reads credits, unlocks, and subscription access, after signed refunds. Defaults to the Production environment |
+| `handleNotification({ signedPayload })` | `Promise<void>` | Verifies an App Store Server Notifications V2 payload and records renewals, refunds, reversals, and revocations |
+
+All four require the current user to be authenticated (except `handleNotification`, which Apple calls directly with its own signature) — call `fulfillPurchase`/`getEntitlements`/`getAccountToken` only from a request made by the signed-in app user.
+
+```javascript
+// Check access before returning protected content
+const access = await base44.payments.iap.getEntitlements();
+const pro = access.subscriptions.some((plan) => plan.active && plan.productId === "shop.pro");
+```
+
+### Custom delivery
+
+Apps with custom delivery and storage can use the lower-level exports directly and handle deduplication and reconciliation themselves:
+
+- `appAccountTokenFor(userId)` — derives the same stable UUID `getAccountToken()` returns.
+- `createApplePurchaseVerifier(config)` — verifies one-time StoreKit transactions against your app identity and product catalog.
+- `createAppleSubscriptionService(config)` — `verifyPurchase()` returns the signed purchase, expiry, and signing dates in epoch milliseconds (check the most recent period, excluding revoked or upgraded access); `getStatus()` does a live Apple lookup (only this call requires an In-App Purchase key).
+- `createAppleProductCatalog(config)` — `createProduct`, `createSubscriptionGroup`, `createSubscription` for App Store Connect setup (see [Setup](#setup)).
+
+---
+
 ## Error Handling
 
 Payments methods reject with a `Base44Error` (`error.status`, `error.code`, `error.message`, `error.originalError`) whose `code` is a `PaymentsErrorCode`. Invalid arguments and `mountCheckout()` failures reject with a plain `Error` instead.
@@ -759,4 +852,78 @@ interface ServiceRolePaymentsModule {
   pauseSubscription(subscriptionId: string): Promise<SubscriptionResult>;
   resumeSubscription(subscriptionId: string): Promise<SubscriptionResult>;
 }
+
+/** StoreKit product types deliverable as a one-time purchase. */
+type AppleOneTimeProductType = "Consumable" | "Non-Consumable";
+
+/** A server-defined product. Each unit of a consumable adds the specified number of credits. */
+type AppleProduct =
+  | { type: "Consumable"; credits: number }
+  | { type: "Non-Consumable" }
+  | { type: "Auto-Renewable Subscription" };
+
+/** Server configuration for one branded app, passed to withIap(). Keep all credentials in backend secrets. */
+interface IapConfig {
+  /** The app's iOS bundle identifier. */
+  bundleId: string;
+  /** The app's numeric Apple ID. */
+  appAppleId: number;
+  /** Product IDs and grants, including products still owned by existing customers. */
+  products: Record<string, AppleProduct>;
+  /** Optional In-App Purchase key for live status and billing grace. Keep the signing key PEM on the server. */
+  subscriptionKey?: { issuerId: string; keyId: string; signingKey: string };
+}
+
+/** An acknowledgment that the server recorded a purchase or a subscription enrollment. */
+interface ApplePurchaseAcknowledgment {
+  fulfilled: true;
+  /** Finish this exact StoreKit transaction after delivery. */
+  transactionId: string;
+  environment: "Production" | "Sandbox";
+}
+
+/** A server-side entitlement decision. Active access ends at an Apple-signed timestamp in epoch milliseconds. */
+type AppleSubscriptionAccess =
+  | { active: true; status: "active" | "gracePeriod"; productId: string; accessUntil: number }
+  | { active: false; status: "expired" | "revoked" | "billingRetry" | "inactive"; productId: string | null; accessUntil: null };
+
+/** Current access for one app user in one Apple environment. */
+interface AppleEntitlements {
+  environment: "Production" | "Sandbox";
+  /** Total purchased credits less refunded packs. Subtract app-managed spending separately. */
+  credits: number;
+  /** Product IDs of permanent unlocks the current user owns. */
+  unlocks: string[];
+  /** Access from signed periods or configured live lookups. Check both active and productId. */
+  subscriptions: AppleSubscriptionAccess[];
+}
+
+/**
+ * Verifies StoreKit purchases and records delivery, via base44.payments.iap (added by withIap()).
+ * Use on the server; purchases and access checks require the current user.
+ */
+interface IapModule {
+  /** Derives the current user's stable account token (UUID) to pass to StoreKit. */
+  getAccountToken(): Promise<string>;
+  /** Verifies and records a signed purchase, restore, or renewal for the current user. */
+  fulfillPurchase(input: { signedTransaction: string }): Promise<ApplePurchaseAcknowledgment>;
+  /** Reads credits, unlocks, and subscription access. Defaults to the Production environment. */
+  getEntitlements(options?: { environment: "Production" | "Sandbox" }): Promise<AppleEntitlements>;
+  /** Verifies an App Store Server Notifications V2 payload and records the event. */
+  handleNotification(input: { signedPayload: string }): Promise<void>;
+}
+
+/** Entity schema definitions for APPLE_PURCHASE_SCHEMAS — save each as base44/entities/<name>.jsonc. Service-role-only access. */
+type ApplePurchaseSchema = Record<string, unknown>;
+
+/**
+ * Adds iOS in-app purchases to the request's payments module in backend code.
+ * @param base44 - The current request's Base44 client with service role access.
+ * @param config - App identity, products, and an optional In-App Purchase key for live status.
+ * @returns A new client with base44.payments.iap. The original client is unchanged.
+ */
+declare function withIap(
+  base44: Base44Client,
+  config: IapConfig
+): Base44Client & { payments: PaymentsModule & { iap: IapModule } };
 ```
