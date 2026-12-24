@@ -140,7 +140,7 @@ interface AuthModule {
 | `loginWithProvider()` | `provider: string, fromUrl?: string` | `void` | Initiate OAuth login flow. Providers: `'google'` (default), `'microsoft'`, `'facebook'`, `'apple'`, `'sso'` (all but Google must be enabled in app settings) |
 | `me()` | None | `Promise<User>` | Get current authenticated user |
 | `updateMe()` | `data: Record<string, any>` | `Promise<User>` | Update current user's profile (subject to field-level security; `id`, `email`, `full_name`, `created_date`, `updated_date`, `created_by`, `collaborator_role` can't be changed this way; changing `role` requires editor access) |
-| `logout()` | `redirectUrl?: string` | `void` | Redirect to server-side logout (clears HTTP-only cookies and session), then to redirectUrl or current URL |
+| `logout()` | `redirectUrl?: string` | `void` | Clears the local token and ends the sign-in session on the server (via Base44's sign-out page), then redirects to redirectUrl or current URL. Outside a browser, only clears the local token |
 | `redirectToLogin()` | `nextUrl: string` | `void` | ⚠️ **Avoid** - Prefer custom login UI with `loginViaEmailPassword()` or `loginWithProvider()`. Throws if not in a browser environment |
 | `isAuthenticated()` | None | `Promise<boolean>` | Check if user is logged in |
 | `setToken()` | `token: string, saveToStorage?: boolean` | `void` | Manually set auth token |
@@ -323,7 +323,9 @@ try {
 
 ### Logout
 
-Logout redirects the user to the server-side logout endpoint (`/api/apps/auth/logout`) to clear HTTP-only cookies and the session, then redirects to the given URL (or the current page if omitted). Requires a browser environment.
+Removes the authentication token from local storage and Axios headers, then opens Base44's sign-out page in the browser, which ends the sign-in session on the server — the token stops working, including any copies of it, though sign-ins on other devices stay active. Redirects to the given URL, or back to the current page if omitted.
+
+Outside a browser, `logout()` only clears the token in the client — the session stays active on the server until the token expires.
 
 ```javascript
 // Logout: clears session via server, then redirects to current page

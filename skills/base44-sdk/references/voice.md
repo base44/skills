@@ -3,6 +3,8 @@
 Live voice sessions between your app's users and an AI agent, via `base44.asServiceRole.voice`.
 
 > **Backend only, beta.** This module is only available on a client in service role authentication mode — `base44.asServiceRole.voice`. It cannot be used from the frontend client. The module is in beta and may change.
+>
+> **Replaced by [`liveSessions`](live-sessions.md).** The new module (`base44.asServiceRole.liveSessions`) creates the same kind of sessions and keeps the `voice` module working, but is the only one that supports video. Prefer `liveSessions` for new code — see [live-sessions.md](live-sessions.md).
 
 ## Contents
 - [Overview](#overview)
