@@ -26,6 +26,9 @@ npx base44 dev [options]
 - Must be run from a **linked local Base44 project**
 - `base44/.app.jsonc` must exist
 - `base44 dev` cannot be used with `--app-id` or `BASE44_APP_ID`
+- `--port` cannot be combined with `--remote` — it configures the local backend, which `--remote` does not start
+- `--remote` requires `site.serveCommand` to be configured in `base44/config.jsonc`; otherwise it fails explaining that there's no frontend to run
+- `--remote` requires the app to have a published URL; it fails if the app was never published
 
 ## What It Does
 
@@ -61,6 +64,16 @@ If `site.serveCommand` is missing, `base44 dev` still works, but it only starts 
 wired to your app's **production** backend — every read and write hits live data. Use it to develop
 the UI against real content; default to plain `base44 dev` otherwise.
 
+It injects `VITE_BASE44_APP_ID` and `VITE_BASE44_APP_BASE_URL` into the frontend process, with
+`VITE_BASE44_APP_BASE_URL` pointing at the app's **published** site URL (not `localhost`).
+
+Conditions:
+
+- Fails if the project has no `site.serveCommand` configured — there would be nothing to run.
+- Fails if the app has never been published (no published URL to point the frontend at). Publish the
+  app (in the builder, or with `base44 deploy` / `base44 site deploy --publish`) before using `--remote`.
+- `--port` is rejected together with `--remote`, since no local backend is started to bind it to.
+
 ## Examples
 
 ```bash
@@ -79,3 +92,4 @@ npx base44 dev --remote
 - Use this from a linked local project, not with `--app-id`
 - When the frontend is running, the CLI streams backend and frontend output together
 - If the frontend process exits, the local dev environment shuts down too
+- Contrast with `base44 site dev`: that command also runs only the frontend, with no local backend, but wires it to reach its backend **same-origin** instead of pointing at production — it's meant for hosted sandboxes, not a developer's machine. See the `site dev` reference for details.

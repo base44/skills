@@ -73,7 +73,9 @@ npx base44 link --create --name my-app --workspace 507f1f77bcf86cd799439011
    - Links to an existing app (with `--app-id` or interactive selection)
 4. Writes the app ID to `base44/.app.jsonc`
 
-The interactive selection (and `--app-id`) lists **all** of your existing Base44 apps, including ones originally built in the Base44 editor — not just apps previously created via the CLI.
+With `--app-id`, `link` does **not** list your apps first — it links directly to the given ID, which is validated by the first request that addresses it (so an invalid ID fails on that request rather than upfront). This also means `--app-id` works with a workspace API key (`BASE44_API_KEY`), which cannot list apps at all.
+
+The interactive selection (no `--app-id`) lists **all** of your existing Base44 apps, including ones originally built in the Base44 editor — not just apps previously created via the CLI.
 
 ## Requirements
 

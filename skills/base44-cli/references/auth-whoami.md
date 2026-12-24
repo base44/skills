@@ -16,6 +16,7 @@ npx base44 whoami
 
 - If a workspace API key is present (`BASE44_API_KEY` env var, prefixed `b44k_`), reports that instead of a logged-in user
 - Otherwise, reads stored authentication data and displays the email of the currently logged-in user
+- If you logged in to a non-default Base44 host (via `base44 login --hostname <host>`), the host is shown alongside the email
 
 ## Output
 
@@ -29,6 +30,13 @@ With a workspace API key set:
 ```bash
 $ npx base44 whoami
 Using workspace API key: b44k_abcd12
+```
+
+Logged in to a non-default host:
+
+```bash
+$ npx base44 whoami
+Logged in as: user@example.com on tenant.base44.com
 ```
 
 ## Use Cases

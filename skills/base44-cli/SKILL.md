@@ -4,7 +4,7 @@ description: "The base44 CLI is used for EVERYTHING related to base44 projects: 
 metadata:
   sourcePackage:
     name: base44
-    version: 0.1.7
+    version: 0.3.15
 ---
 
 # Base44 CLI
@@ -232,6 +232,15 @@ Do **not** use `--app-id` for commands that need local project files:
 - `base44 dev` runs from a linked local project, so it rejects `--app-id`
 - `base44 deploy` still requires a local project directory because it reads local resources
 
+## Global `--branch` Option
+
+The CLI has a global `--branch <name>` option that targets **sandbox commands** (and, repeatably, `sessions import`) at a specific app branch by exact name. Names resolve within the currently selected app; a missing or ambiguous name is rejected by the consuming command, not by `--branch` itself. Other commands reject the flag explicitly. Omitting it, or passing `--branch main`, targets the app's main branch. Run `base44 branches list` to see valid names.
+
+```bash
+npx base44 sandbox read src/App.jsx --branch feature-login
+npx base44 sessions import --current --branch feature-login --branch feature-signup
+```
+
 ## Global `--json` Option
 
 The CLI has a global `--json` option that makes commands emit a machine-readable JSON document on stdout instead of human-oriented output. It also forces non-interactive mode (spinners/status messages/logs move to stderr), so stdout stays pure JSON — safe to pipe into `jq` or another program.
@@ -247,7 +256,7 @@ npx base44 logs --app-id app_123 --json
 
 | Command         | Description                                     | Reference                                   |
 | --------------- | ----------------------------------------------- | ------------------------------------------- |
-| `base44 login`  | Authenticate with Base44 using device code flow | [auth-login.md](references/auth-login.md)   |
+| `base44 login`  | Authenticate with Base44 using device code flow; pass `--hostname <host>` to log in to a non-default Base44 host | [auth-login.md](references/auth-login.md)   |
 | `base44 logout` | Logout from current device                      | [auth-logout.md](references/auth-logout.md) |
 | `base44 whoami` | Display current authenticated user              | [auth-whoami.md](references/auth-whoami.md) |
 
@@ -272,6 +281,34 @@ Workspaces (a.k.a. organizations) group apps under shared membership. By default
 | `base44 workspace get <workspace-id>` | Show details for a single workspace by ID | [workspace-get.md](references/workspace-get.md) |
 | `base44 workspace move [workspace-id]` | Move the current app to another workspace | [workspace-move.md](references/workspace-move.md) |
 
+### Branch Management
+
+| Command | Description | Reference |
+|---------|-------------|-----------|
+| `base44 branches list` | List `main` plus every active branch name, for targeting with the global `--branch` flag | [branches-list.md](references/branches-list.md) |
+
+### Remote Sandbox Management
+
+The sandbox commands operate on an app's **remote, server-side sandbox** (not your local machine) — read, write, edit, search, and run commands against it, optionally targeting a branch other than `main` with the global `--branch` flag. These mirror the MCP tool surface documented in the `base44-remote-dev` skill.
+
+| Command | Description | Reference |
+|---------|-------------|-----------|
+| `base44 sandbox ls [path]` | List directory entries in the sandbox | [sandbox-list-directory.md](references/sandbox-list-directory.md) |
+| `base44 sandbox read <paths...>` | Read file contents from the sandbox | [sandbox-read-file.md](references/sandbox-read-file.md) |
+| `base44 sandbox write <path>` | Create or overwrite a file in the sandbox | [sandbox-write-file.md](references/sandbox-write-file.md) |
+| `base44 sandbox edit <path>` | Apply exact old→new string edits to a file | [sandbox-edit-file.md](references/sandbox-edit-file.md) |
+| `base44 sandbox grep <pattern>` | Search sandbox files for a pattern | [sandbox-grep.md](references/sandbox-grep.md) |
+| `base44 sandbox run <command...>` | Run a shell command in the sandbox | [sandbox-run-command.md](references/sandbox-run-command.md) |
+| `base44 sandbox checkpoint` | Save a restore point in the builder's version history | [sandbox-checkpoint.md](references/sandbox-checkpoint.md) |
+
+**Writes are committed but not checkpointed.** A Restore or Revert in the builder rolls the app back to the last checkpoint and discards everything written after it. Run `base44 sandbox checkpoint` after each unit of work, and always before stopping.
+
+### Session Import
+
+| Command | Description | Reference |
+|---------|-------------|-----------|
+| `base44 sessions import [session-link]` | Continue a Claude Code or Codex session in Base Code, by link, `--current`, `--file`, or an interactive picker | [sessions-import.md](references/sessions-import.md) |
+
 ### Development
 
 | Command | Description | Reference |
@@ -284,7 +321,7 @@ Workspaces (a.k.a. organizations) group apps under shared membership. By default
 | Command | Description | Reference |
 |---------|-------------|-----------|
 | `base44 build` | Build the site with its app id injected — use instead of a bare `npm run build` | — |
-| `base44 deploy` | Deploy all resources (entities, functions, actors, agents, agent skills, connectors, auth config, and site); asks whether to build first, or pass `--build` / `--no-build` | [deploy.md](references/deploy.md) |
+| `base44 deploy` | Deploy all resources (entities, functions, actors, agents, agent skills, connectors, auth config, and site); asks whether to build first, or pass `--build` / `--no-build`. Use `--git-hash <hash>` (+ `--overwrite`) to ship a specific commit's build through the deployments API — required for full-stack/Worker builds, and auto-publishes once shipped | [deploy.md](references/deploy.md) |
 
 ### Entity Management
 
@@ -557,8 +594,10 @@ Run one-off scripts against your app with the Base44 SDK pre-authenticated. Use 
 
 | Command              | Description                               | Reference                                   |
 | -------------------- | ----------------------------------------- | ------------------------------------------- |
-| `base44 site deploy` | Deploy built site files to Base44 hosting | [site-deploy.md](references/site-deploy.md) |
+| `base44 site deploy` | Deploy built site files to Base44 hosting; `--git-hash <hash>` ships by commit through the deployments API (`--publish` to go live, `--overwrite` to replace an existing build) | [site-deploy.md](references/site-deploy.md) |
 | `base44 site open`   | Open the deployed site in your browser    | [site-open.md](references/site-open.md)     |
+| `base44 site dev`    | Run the site's `serveCommand` with no local backend, frontend reaching its backend same-origin (hosted-sandbox shape) | [site-dev.md](references/site-dev.md) |
+| `base44 site install` | Run the site's `installCommand` only — no `create`/`scaffold`/`eject`, no login, no app id required | [site-install.md](references/site-install.md) |
 
 **SPA only**: Base44 hosting supports Single Page Applications with a single `index.html` entry point. All routes are served from `index.html` (client-side routing).
 

@@ -24,7 +24,7 @@ npx base44 actors deploy [names...]
 2. Discovers actors from `entry.ts`/`entry.js` files — the containing folder is the actor name
 3. Displays the count of actors to be deployed
 4. Uploads each actor's folder (all `*.js`, `*.ts`, `*.json`, `*.jsonc` files) to Base44, one actor at a time
-5. Reports the results: deployed, unchanged, and failed counts
+5. Reports the results: deployed, unchanged, and failed counts, plus any server-reported warnings for an actor
 
 ## Prerequisites
 
@@ -63,6 +63,8 @@ $ npx base44 actors deploy
 
 - **Exit code 0**: All actors deployed successfully (or unchanged)
 - **Exit code 1**: One or more actors failed to deploy
+
+A `deployed` or `unchanged` result can still print one or more warning lines below it — these don't change the deploy's status or exit code, but call out something the server did differently than requested. Always check for these, not just the top-line status.
 
 A failing actor does not abort the run — the remaining actors are still attempted, then the command prints the full summary and exits with code 1. This makes it safe to use in CI pipelines where a partial failure should block the build.
 
