@@ -354,7 +354,8 @@ const estimatedCredits = estimate.usage.base44_credits;
 | `tts_1`, `tts_1_hd` | OpenAI legacy (`nova`) | `aac`, `flac`, `mp3`, `opus`, `pcm`, `wav` (`mp3`) | Unsupported | 0.25–4.0 | Unsupported |
 | `eleven_flash_v2_5` | ElevenLabs (`river`) | `mp3`, `opus`, `pcm`, `wav` (`mp3`) | Unsupported | 0.7–1.2 | Codes below |
 | `eleven_multilingual_v2` | ElevenLabs (`river`) | `mp3`, `opus`, `pcm`, `wav` (`mp3`) | Unsupported | 0.7–1.2 | Unsupported |
-| `gemini_2_5_flash_tts` | Gemini (`Kore`) | `pcm`, `wav` (`wav`) | Unsupported | Omit or `1` | Unsupported |
+| `gemini_3_8_flash_tts` | Gemini (`Kore`) | `pcm`, `wav` (`wav`) | Unsupported | Omit or `1` | Unsupported |
+| `seed_audio_1_5` | `default` only (`default`) | `mp3`, `opus`, `wav` (`mp3`) | Supported; also describes the voice | 0.5–2.0 | ISO-639 code |
 
 - **OpenAI legacy voices:** `alloy`, `ash`, `coral`, `echo`, `fable`, `onyx`, `nova`, `sage`, `shimmer`.
   **OpenAI extended** adds `ballad`, `verse`, `marin`, `cedar`.
@@ -391,7 +392,9 @@ const { url } = await response.json();
 // url is the stored MP3.
 ```
 
-- **Models:** pass `'automatic'` or pin `'lyria_3_5'` — `automatic` always resolves to it today.
+- **Models:** pass `'automatic'` or pin `'lyria_3_5'`, `'music_v2_5'`, `'music_v2'`, or `'mureka_9_5'` —
+  `automatic` always resolves to `lyria_3_5`. The ElevenLabs models (`music_v2_5`, `music_v2`) give an
+  exact length of 3–300 seconds; `mureka_9_5` picks its own length unless a song asks for 120–300.
 - **Cost preview:** add `dry_run: true` to the request body for the credit estimate, without
   generating or charging.
 - Full request options, the model list, and limits:
