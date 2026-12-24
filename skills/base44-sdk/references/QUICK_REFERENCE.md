@@ -37,7 +37,7 @@ list({sort?, limit?, cursor?, fields?}) → Promise<EntityPage<Pick<T, K>>>     
 list({distinct, limit?, cursor?}) → Promise<EntityPage<T[K]>>  // distinct values, default 100, max 1,000
 filter(query, sort?, limit?, skip?, fields?) → Promise<Pick<T, K>[]>  // legacy array form
 filter(query, {sort?, limit?, cursor?, fields?}) → Promise<EntityPage<Pick<T, K>>>  // cursor form
-get(id) → Promise<T>
+get(id) → Promise<T>                                           // can include _file_links when file buckets are enabled, same for list()/filter()
 update(id, data) → Promise<T>
 updateMany(query, mongoUpdateOp) → Promise<UpdateManyResult>   // $set/$rename/$unset/$inc/$mul/$min/$max/$currentDate/$addToSet/$push/$pull; batched 500/call, check has_more
 bulkUpdate(dataArray) → Promise<T[]>                           // each item must have id; up to 500; not a transaction
@@ -74,11 +74,19 @@ InvokeLLM({prompt, model?, add_context_from_internet?, response_json_schema?, fi
 GenerateImage({prompt, existing_image_urls?}) → Promise<{url}>   // existing_image_urls: edit/reference existing images
 GenerateSpeech({text, voice?, language_code?}) → Promise<{url}>   // stored MP3; voices river (default), honey, sunny, storm, spark; ≤5,000 chars
 SendEmail({to, subject, body?, html?, text?, from_name?, attachments?}) → Promise<any>  // set at least one of body/html/text; attachments: up to 5 files, 5MB each/10MB total
-UploadFile({file}) → Promise<{file_url}>
-UploadPrivateFile({file}) → Promise<{file_uri}>
+UploadFile({file, bucket?, data?}) → Promise<{file_url, file_id?}>   // UploadPublicFile is the same function, clearer name
+UploadPrivateFile({file, bucket?, data?}) → Promise<{file_uri, file_id?}>
 CreateFileSignedUrl({file_uri, expires_in?}) → Promise<{signed_url}>
 ExtractDataFromUploadedFile({file_url, json_schema}) → Promise<object>
 ```
+
+**File buckets** (`@alpha`, developer preview, requires file buckets enabled): pass `bucket`/`data` to uploads for a stable `file_id`; manage by ID with:
+```
+ListFiles({bucket, limit?, cursor?}) → Promise<{files: FileItem[], next_cursor}>
+UpdateFile({file_id, data}) → Promise<{file_id, updated: true}>
+DeleteFile({file_id}) → Promise<{file_id, deleted: true}>
+```
+A record's `_file_links.fields` (from `entities.*.get()`/`list()`/`filter()`) links readable file fields to URLs — see [entities.md](entities.md#file-attachments-_file_links).
 
 Also available as `base44.asServiceRole.integrations.*` with elevated permissions.
 
@@ -126,9 +134,20 @@ One provider per app: Stripe (redirect+embedded, refunds, cancel now/period-end,
 
 ---
 
+## Live Sessions (`base44.asServiceRole.liveSessions.*`)
+
+**Backend only.** Replaces the voice module below (same sessions, plus video).
+
+```
+create({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceModel?, agentModel?, voice?, initialMessages?, video?}) → Promise<{sessionId, sdp, expiresAt, environment}>
+end(sessionId) → Promise<void>
+```
+
+Frontend client creates a WebRTC SDP offer (plus a video track when sending video) and posts it to a backend function; `create()` returns the SDP answer. `video: true` must agree with whether the offer has a video track. Media flows directly between frontend client and model — your backend never touches it. See [live-sessions.md](live-sessions.md).
+
 ## Voice (`base44.asServiceRole.voice.*`)
 
-**Backend only, beta.**
+**Backend only, beta. Replaced by `liveSessions` above (still works; audio only).**
 
 ```
 createSession({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceModel?, agentModel?, voice?, initialMessages?}) → Promise<{sessionId, sdp, expiresAt, environment}>

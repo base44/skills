@@ -160,7 +160,8 @@ Base44 SDK has unique method names. Do NOT assume patterns from Firebase, Supaba
 | `asServiceRole.connectors` | Shared/app-scoped OAuth tokens and metered connector calls (service role only) | [connectors.md](references/connectors.md) |
 | `asServiceRole.sso` | SSO token generation (service role only) | [sso.md](references/sso.md) |
 | `asServiceRole.browser` | Remote browser automation sessions (service role only) | [browser.md](references/browser.md) |
-| `asServiceRole.voice` | Live voice sessions, beta (service role only) | [voice.md](references/voice.md) |
+| `asServiceRole.liveSessions` | Live voice and video sessions (service role only) | [live-sessions.md](references/live-sessions.md) |
+| `asServiceRole.voice` | Live voice sessions, beta (service role only); replaced by `liveSessions` but still works | [voice.md](references/voice.md) |
 
 For client setup and authentication modes, see [client.md](references/client.md).
 
@@ -222,6 +223,7 @@ const base44 = createClient({
 - Create/read/update/delete records → `entities`
 - Import data from file → `entities.importEntities()`
 - Realtime updates → `entities.EntityName.subscribe()`
+- Open a record's file attachments (developer preview, requires file buckets) → `_file_links` on records from `get()`/`list()`/`filter()` — see [entities.md](references/entities.md#file-attachments-_file_links)
 
 **User management?**
 - Login/register/logout → `auth`
@@ -253,7 +255,8 @@ const base44 = createClient({
 
 **External services?**
 - Send emails (now with HTML/text/attachments) → `integrations.Core.SendEmail()`
-- Upload files → `integrations.Core.UploadFile()`
+- Upload files → `integrations.Core.UploadFile()` / `UploadPrivateFile()`
+- Organize uploads into buckets, list/update/delete by stable file ID → `integrations.Core.UploadFile()`/`UploadPrivateFile()` with `bucket`/`data`, plus `ListFiles()`/`UpdateFile()`/`DeleteFile()` (developer preview, requires file buckets) — see [integrations.md](references/integrations.md#file-buckets)
 - Custom APIs (OpenAPI-based) → `integrations.custom.call()`
 - Shared/app-scoped OAuth token (app builder's account) → `asServiceRole.connectors.getConnection()` (backend only)
 - Per-user OAuth (each app user's own account) → `connectors.connectAppUser()` (frontend) + `asServiceRole.connectors.getCurrentAppUserConnection()` (backend)
@@ -265,8 +268,9 @@ const base44 = createClient({
 - Look up the current user's own purchases → `payments.listPurchases()`
 - Refund a payment or change a subscription → `asServiceRole.payments.refund()` / `cancelSubscription()` / `pauseSubscription()` / `resumeSubscription()` (backend only)
 
-**Live voice?**
-- Voice conversation between an app user and an AI agent using the app's tools → `asServiceRole.voice.createSession()` (backend only, beta) — see [voice.md](references/voice.md)
+**Live voice/video?**
+- Voice (and optionally video) conversation between an app user and an AI agent using the app's tools → `asServiceRole.liveSessions.create()` (backend only) — see [live-sessions.md](references/live-sessions.md)
+- Older code using `asServiceRole.voice.createSession()` still works (beta, audio only) — see [voice.md](references/voice.md)
 
 **Tracking and analytics?**
 - Track custom events → `analytics.track()`
@@ -385,6 +389,7 @@ const token = await base44.asServiceRole.connectors.getAccessToken("slack");
 | `asServiceRole.connectors` (shared/app OAuth, metered calls) | No | Yes |
 | `asServiceRole.sso` | No | Yes |
 | `asServiceRole.browser` | No | Yes |
-| `asServiceRole.voice` (beta) | No | Yes |
+| `asServiceRole.liveSessions` | No | Yes |
+| `asServiceRole.voice` (beta, replaced by `liveSessions`) | No | Yes |
 
 Backend functions `export default` an async request handler and use `createClientFromRequest(req)` to get a properly authenticated client.
