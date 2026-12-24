@@ -141,6 +141,8 @@ my-app/
 └── vite.config.js               # Or your framework's config
 ```
 
+**Full-stack apps from the default `tanstack-start` template** keep the same `base44/` folder but are TanStack Start projects: no `index.html` and no `base44/functions/` — pages are files in `src/routes/`, server code is server functions (`src/lib/server-fns.js`) and server routes (`src/routes/api/*.js`) that call Base44 through `context.getBase44()`. The layout is in [create.md](references/create.md#the-tanstack-start-template); the app's own `AGENTS.md` and the TanStack references of the `base44-platform-*` skills hold the conventions. The `base44-platform-*` skills are written for the builder's cloud sandbox; in a CLI project the app's `AGENTS.md` wins where they differ. Nothing is auto-committed, synced or checkpointed (resources go live with `base44 deploy` or `base44 entities push`), the template ships no MFA screens (`MfaPage`, `MfaFlow`, `@/lib/authMfa`), so don't create them, and it needs auth routes only when the user asks for custom sign-in pages.
+
 **Key files:**
 - `base44/config.jsonc` - Project name, description, site build settings
 - `base44/entities/*.jsonc` - Data model schemas (see Entity Schema section)
@@ -298,7 +300,7 @@ Workspaces (a.k.a. organizations) group apps under shared membership. By default
 
 ALWAYS follow this exact structure when creating entity files:
 
-**File naming:** `base44/entities/{kebab-case-name}.jsonc` (e.g., `team-member.jsonc` for `TeamMember`)
+**File naming:** the `name` field defines the entity, not the file name. Kebab-case is the convention (`team-member.jsonc` for `TeamMember`), but `TeamMember.jsonc` works too; keep the project's existing style.
 
 **Schema template:**
 ```jsonc
@@ -323,6 +325,8 @@ ALWAYS follow this exact structure when creating entity files:
 For complete documentation, see [entities-create.md](references/entities-create.md).
 
 ### Function Management
+
+> **TanStack Start apps (the default template) don't use backend functions** — their server code is server functions and server routes inside the app, deployed with the site. Use the commands below for `backend-only` projects and Vite SPA apps.
 
 | Action / Command          | Description                                   | Reference                                               |
 | ------------------------- | --------------------------------------------- | ------------------------------------------------------- |
@@ -594,19 +598,21 @@ The API covers apps and workspaces, not your own Base44 account: there is no ope
    npx base44 login
    ```
 
-3. Create a new project (ALWAYS provide name and `--path` flag):
+3. Create a new project (ALWAYS provide name and `--path` flag) — a full-stack TanStack Start app by default:
    ```bash
-   npx base44 create my-app --path .
+   npx base44 create my-app --path ./my-app
+   cd my-app && npm ci
    ```
 
-4. Run local development:
+4. Run local development, and open the URL it prints:
    ```bash
    npx base44 dev
    ```
 
-5. Build and deploy everything:
+5. Commit, then build and deploy everything (full-stack builds deploy by commit):
    ```bash
-   npx base44 deploy --build -y
+   git add -A && git commit -m "Build the app"
+   npx base44 deploy -y --build --git-hash $(git rev-parse HEAD)
    ```
 
 Or deploy individual resources:
@@ -630,7 +636,7 @@ Or deploy individual resources:
 ### Creating a New Project
 
 **⚠️ MANDATORY: Before running `base44 create`, you MUST read [create.md](references/create.md) for:**
-- **Template selection** - Choose the correct template (`backend-and-client` vs `backend-only`)
+- **Template selection** - Choose the correct template (`tanstack-start`, the default, vs `backend-only`)
 - **Correct workflow** - Different templates require different setup steps
 - **Common pitfalls** - Avoid folder creation errors that cause failures
 
@@ -651,17 +657,21 @@ Always run through the CLI — two modes:
 | `npx base44 dev` | **local** — throwaway, empty each start, gone on stop |
 | `npx base44 dev --remote` | **production** — the real app's live data |
 
-`base44 dev` starts the local backend (entities, functions, auth) and also serves your frontend when
+`base44 dev` starts the local backend (entities, functions, auth) and also serves your app when
 `base44/config.jsonc` sets `site.serveCommand`; a backend-only project needs nothing else.
-`--remote` runs *only* the frontend against the real backend, so it needs both a linked project and
+`--remote` serves the app against the real backend instead, so it needs both a linked project and
 `site.serveCommand`.
 
-Don't run `npm run dev` yourself: without the env vars the CLI injects, the app has no backend to
-reach — the dev server prints which command to use instead.
+**Open the URL `base44 dev` prints** (`http://localhost:4400` by default), not the dev server's own
+port: the CLI serves the whole app there and hands server-side code (TanStack Start server functions
+and server routes) the headers `context.getBase44()` needs — on Vite's port that call throws.
+
+Don't run `npm run dev` yourself: without the env vars and headers the CLI injects, the app has no
+backend to reach — the dev server prints which command to use instead.
 
 **Default to `npx base44 dev`.** Under `--remote` every write hits the live app. The vite startup
-line names the backend either way: `[base44] Proxy enabled: /api -> <target>`. Say which you
-started. Options: [dev.md](references/dev.md).
+line names the backend either way: `[base44] Proxy enabled: /api/apps, /api/app-logs -> <target>`.
+Say which you started. Options: [dev.md](references/dev.md).
 
 ### Deploying All Changes
 ```bash
@@ -670,7 +680,14 @@ npx base44 types generate
 
 # Deploy everything (entities, functions, and site), building the site first
 npx base44 deploy --build -y
+
+# Full-stack (TanStack Start) app: the build is a Worker, deployed by the commit it came from
+git add -A && git commit -m "Describe the change"
+npx base44 deploy --build -y --git-hash $(git rev-parse HEAD)
 ```
+
+A Worker build without `--git-hash` fails before anything ships. Commit again before each redeploy of
+changed code. See [deploy.md](references/deploy.md#full-stack-apps-tanstack-start).
 
 Build through the CLI, not with `npm run build`: `npx base44 build` injects `VITE_BASE44_APP_ID`,
 which a bare `npm run build` leaves unset — the bundle then can't resolve its own app and every API
@@ -736,7 +753,7 @@ Most commands require authentication. If you're not logged in, the CLI will auto
 | --------------------------- | ----------------------------------------------------------------------------------- |
 | Not authenticated           | Run `npx base44 login` first                                                        |
 | No entities found           | Ensure entities exist in `base44/entities/` directory                               |
-| Entity not recognized       | Ensure file uses kebab-case naming (e.g., `team-member.jsonc` not `TeamMember.jsonc`) |
+| Entity not recognized       | Ensure the file is directly in `base44/entities/`, ends in `.json`/`.jsonc`, and has a `name` field |
 | No functions found          | Ensure functions exist in `base44/functions/` with `entry.ts` or `entry.js`   |
 | No actors found             | Ensure actors exist as `base44/actors/<ActorName>/entry.ts` (never directly in `base44/actors/`) |
 | Invalid actor name          | Actor names must match `[A-Za-z_][A-Za-z0-9_]*` (no `/`, `-`, `.` or `:`), avoid JS reserved words, and cannot be nested. Caught locally, before any upload |
@@ -755,4 +772,7 @@ Most commands require authentication. If you're not logged in, the CLI will auto
 | No site configuration found | Check that `site.outputDirectory` is configured in project config                   |
 | Site deployment fails       | Ensure the site was built first (`npx base44 build`, or `npx base44 deploy --build`) and the build succeeded |
 | Deployed site's API calls all fail | The bundle was built without its app id — rebuild with `npx base44 build`, not a bare `npm run build`, and redeploy |
+| "A full-stack build deploys by the commit that produced it, and none was given" | Commit, then `npx base44 deploy -y --build --git-hash $(git rev-parse HEAD)` |
+| `context.getBase44()` / `createClientFromRequest` fails locally (missing `Base44-App-Id` header) | You opened the dev server's own port — open the URL `npx base44 dev` prints |
+| `508` mentioning `Base44-Dev-Forwarded` under `base44 dev` | The app's dev server proxies all of `/api` back to the CLI — narrow it to `/api/apps` and `/api/app-logs`, or update `@base44/vite-plugin` |
 | Update available message    | If prompted to update, run `npm install -g base44@latest` (or use npx for local installs) |
