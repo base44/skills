@@ -248,7 +248,7 @@ base44/
 
 ## Sharing Code Between Functions
 
-To share code across functions, put it in `base44/shared/` — the one directory outside a function folder that the CLI uploads. Its full contents are bundled with **every** function.
+To share code across functions, put it in `base44/shared/` — the one directory outside a function folder that the CLI uploads. The CLI uploads the whole directory with each function, but the server bundles **only the shared files that function imports**, so each function carries its own copy of the shared code it uses.
 
 ```
 base44/
