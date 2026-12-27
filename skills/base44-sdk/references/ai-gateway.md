@@ -39,6 +39,8 @@ Apps that restrict Core integrations (the default for new apps) also block front
 `GenerateImage`, `GenerateVideo`, and `GenerateSpeech`; call them from a backend function as
 `base44.asServiceRole.integrations.Core.*`.
 
+> **Flag for manual review:** `Core` is implemented as a runtime proxy that forwards any method name to a matching backend endpoint, so `GenerateVideo`/`GenerateSpeech` work from plain JavaScript. But the SDK's current `CoreIntegrations` TypeScript type (see [integrations.md](integrations.md#coreintegrations)) only declares `InvokeLLM`, `GenerateImage`, `UploadFile`/`UploadPublicFile`, `SendEmail`, `ExtractDataFromUploadedFile`, `UploadPrivateFile`, `CreateFileSignedUrl`, and `SetFilesVisibility` — it has no `GenerateVideo` or `GenerateSpeech` entries, so a TypeScript caller needs a type assertion (e.g. `(base44.integrations.Core as any).GenerateVideo(...)`). Confirm against the live backend/docs site that these two endpoints are still current before relying on the exact schemas below.
+
 ## Methods
 
 | Method | Signature | Description |
@@ -427,7 +429,7 @@ const model3d = await status.json();
 
 - **Statuses:** `completed` or `failed`; treat anything else (or hitting a polling limit) as
   **unfinished, not failed**.
-- **Models:** pass `'automatic'` or pin `'rodin_gen_2'` — `automatic` always resolves to it today.
+- **Models:** pass `'automatic'`, which resolves to `'seed3d_3'` when the request has an image and `'rodin_gen_2'` for a text-only prompt — or pin either model directly.
 - Full request options, the model list, and limits:
   [Generate 3D models with the AI Gateway](https://docs.base44.com/developers/references/sdk/getting-started/ai-gateway-3d-models).
 

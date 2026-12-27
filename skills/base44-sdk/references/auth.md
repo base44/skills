@@ -252,25 +252,25 @@ base44.auth.loginWithProvider('sso', '/dashboard');
 
 ### Get Current User
 
-```javascript
-try {
-  const user = await base44.auth.me();
+`me()` resolves to a `User`, never `null` — it **rejects** when there's no valid session. Check `hasToken()` first to skip the call entirely for an anonymous visitor, and catch the rejection for an expired/invalid token:
 
-  if (user) {
+```javascript
+if (!base44.auth.hasToken()) {
+  console.log('User not authenticated');
+} else {
+  try {
+    const user = await base44.auth.me();
     console.log('User ID:', user.id);
     console.log('Email:', user.email);
     console.log('Name:', user.full_name);
     console.log('Role:', user.role);
     console.log('Verified:', user.is_verified);
-  } else {
-    console.log('User not authenticated');
-  }
-
-} catch (error) {
-  console.error('Failed to fetch user:', error.message);
-  if (error.status === 401) {
-    // Token expired or invalid - navigate to your custom login page
-    navigate('/login');
+  } catch (error) {
+    console.error('Failed to fetch user:', error.message);
+    if (error.status === 401) {
+      // Token expired or invalid - navigate to your custom login page
+      navigate('/login');
+    }
   }
 }
 ```
@@ -323,7 +323,7 @@ try {
 
 ### Logout
 
-Logout redirects the user to the server-side logout endpoint (`/api/apps/auth/logout`) to clear HTTP-only cookies and the session, then redirects to the given URL (or the current page if omitted). Requires a browser environment.
+Logout removes the token from local storage and Axios headers, then opens Base44's sign-out page in the browser to end the sign-in session on the server (the token stops working everywhere, though the user's sign-ins on other devices stay active), then redirects to the given URL (or the current page if omitted). Outside a browser, `logout()` only clears the token on the client — the server-side session stays active until the token expires.
 
 ```javascript
 // Logout: clears session via server, then redirects to current page
@@ -342,16 +342,7 @@ base44.auth.logout("/");
 // Using a navigation function (e.g., React Router's useNavigate, Next.js router)
 async function requireAuth(navigate) {
   try {
-    const user = await base44.auth.me();
-
-    if (!user) {
-      // Navigate to your custom login page
-      navigate('/login', { state: { returnTo: window.location.pathname } });
-      return null;
-    }
-
-    return user;
-
+    return await base44.auth.me();
   } catch (error) {
     console.error('Authentication check failed:', error.message);
     navigate('/login', { state: { returnTo: window.location.pathname } });
@@ -506,11 +497,8 @@ try {
 
 ```javascript
 try {
+  // me() rejects (doesn't return null) when there's no authenticated user
   const currentUser = await base44.auth.me();
-
-  if (!currentUser) {
-    throw new Error('User must be authenticated to change password');
-  }
 
   await base44.auth.changePassword({
     userId: currentUser.id,
