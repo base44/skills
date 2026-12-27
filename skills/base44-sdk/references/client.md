@@ -138,24 +138,27 @@ base44.connectors    // Per-user OAuth flows (UserConnectorsModule)
 base44.entities      // CRUD operations
 base44.functions     // Backend function invocation
 base44.integrations  // Third-party services
+base44.mcp           // MCP consent step (McpModule) — connecting an AI client to the app's MCP server
 base44.payments      // Checkouts, purchases, refunds, subscriptions
 base44.users         // User invitations
 
 // Service role only (backend)
+base44.asServiceRole.actors         // Call an actor's static callable methods (ServiceRoleActorsModule, no connection)
 base44.asServiceRole.agents
 base44.asServiceRole.aiGateway
 base44.asServiceRole.appLogs
-base44.asServiceRole.browser     // Remote browser automation sessions (BrowserModule)
-base44.asServiceRole.connectors  // App-scoped OAuth tokens (ConnectorsModule)
+base44.asServiceRole.browser        // Remote browser automation sessions (BrowserModule)
+base44.asServiceRole.connectors     // App-scoped OAuth tokens (ConnectorsModule)
 base44.asServiceRole.entities
 base44.asServiceRole.functions
 base44.asServiceRole.integrations
-base44.asServiceRole.payments    // Create checkouts, refunds, subscription changes (ServiceRolePaymentsModule)
-base44.asServiceRole.sso         // SSO token generation
-base44.asServiceRole.voice       // Live voice sessions (VoiceModule, beta)
+base44.asServiceRole.liveSessions   // Live voice/video sessions (LiveSessionsModule) — supersedes voice, keep using either
+base44.asServiceRole.payments       // Create checkouts, refunds, subscription changes (ServiceRolePaymentsModule)
+base44.asServiceRole.sso            // SSO token generation
+base44.asServiceRole.voice          // Live voice sessions (VoiceModule, beta) — see live-sessions.md for the newer module
 ```
 
-`base44.app` and `base44.actors` are available at the top level only (no separate service-role variant); `base44.asServiceRole.browser` and `base44.asServiceRole.voice` are service-role only (no frontend variant). See [app.md](app.md), [actors.md](actors.md), [browser.md](browser.md), [voice.md](voice.md), [payments.md](payments.md), and [ai-gateway.md](ai-gateway.md).
+`base44.app` and `base44.mcp` are available at the top level only (no separate service-role variant); `base44.asServiceRole.browser`, `base44.asServiceRole.voice`, and `base44.asServiceRole.liveSessions` are service-role only (no frontend variant). `base44.actors` *does* have a service-role counterpart, `base44.asServiceRole.actors`, for calling a connected actor's static callable methods from the backend without holding a connection. See [app.md](app.md), [mcp.md](mcp.md), [actors.md](actors.md), [browser.md](browser.md), [voice.md](voice.md), [live-sessions.md](live-sessions.md), [payments.md](payments.md), and [ai-gateway.md](ai-gateway.md).
 
 ## Client Methods
 
@@ -214,6 +217,10 @@ const response = await base44.fetchWithAuth("/api/orders", {
 ```
 
 **Signature:** `fetchWithAuth(path: string, init?: RequestInit & { fetch?: typeof fetch }): Promise<Response>`
+
+### Standalone auth utility exports
+
+The package also exports a few token-handling functions directly (not through a client instance): `getAccessToken()`, `saveAccessToken()`, `removeAccessToken()`, `getLoginUrl()`, plus their option types. Each is marked internal in its own JSDoc, which recommends the higher-level `base44.auth.*` equivalents instead (`logout()`, `redirectToLogin()`, etc.) — reach for those first, and only use these directly if you have a reason the `auth` module's methods don't cover.
 
 ## Client Configuration Options
 
@@ -287,6 +294,8 @@ interface Base44Client {
   functions: FunctionsModule;
   /** Integrations module for calling pre-built integration methods. */
   integrations: IntegrationsModule;
+  /** MCP module for the consent step of connecting an AI client to the app's MCP server. */
+  mcp: McpModule;
   /** Payments module for checkouts and purchases. */
   payments: PaymentsModule;
 
@@ -307,6 +316,8 @@ interface Base44Client {
 
   /** Provides access to modules with elevated service role permissions (backend only). */
   readonly asServiceRole: {
+    /** Call a connected actor's static callable methods from the backend — no held connection. */
+    actors: ServiceRoleActorsModule;
     agents: AgentsModule;
     aiGateway: AiGatewayModule;
     appLogs: AppLogsModule;
@@ -317,11 +328,13 @@ interface Base44Client {
     entities: EntitiesModule;
     functions: FunctionsModule;
     integrations: IntegrationsModule;
+    /** Live voice and video sessions. Supersedes voice; the two create the same kind of session. */
+    liveSessions: LiveSessionsModule;
     /** Checkouts, refunds, and subscription changes with elevated permissions. */
     payments: ServiceRolePaymentsModule;
     /** SSO token generation for users. */
     sso: SsoModule;
-    /** Live voice sessions (beta). */
+    /** Live voice sessions (beta). See liveSessions for the newer module, which also supports video. */
     voice: VoiceModule;
     cleanup(): void;
   };

@@ -2,6 +2,8 @@
 
 Track custom events and user activity via `base44.analytics`.
 
+> **User authentication mode only.** This module is only available as `base44.analytics` — there's no `base44.asServiceRole.analytics`.
+
 ## Contents
 - [Methods](#methods)
 - [Examples](#examples)
@@ -65,6 +67,8 @@ The analytics module automatically tracks:
 - **Session duration**: Time spent in the app
 
 These internal events help measure user engagement without manual instrumentation.
+
+**Consent gating:** the app owner sets a tracking mode server-side via a `base44-analytics` meta tag — `off` (never tracks), `consent` (waits for the page's Google Consent Mode `analytics_storage` grant before tracking anything, including the automatic events above), or `on` (tracks until that consent is explicitly denied, remembered per visitor). No mode set behaves as before (tracks immediately). This gating applies to every call to `track()` too, not just the automatic events — a denied/ungranted visitor's `track()` calls are silently dropped.
 
 ## Best Practices
 

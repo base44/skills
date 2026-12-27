@@ -151,7 +151,8 @@ Base44 SDK has unique method names. Do NOT assume patterns from Firebase, Supaba
 | `actors` / `asServiceRole.actors` | Realtime rooms over WebSockets (multiplayer, collaboration, presence); call an actor's `static callable` methods without connecting | [actors.md](references/actors.md) |
 | `integrations` | AI, email, file uploads, custom APIs | [integrations.md](references/integrations.md) |
 | `aiGateway` | Base44's AI gateway: code agents, images, videos, speech, and structured evaluations (Jev) | [ai-gateway.md](references/ai-gateway.md) |
-| `payments` / `asServiceRole.payments` | Checkouts, purchases, refunds, and subscriptions (Stripe/PayPal/Base44 Payments) | [payments.md](references/payments.md) |
+| `mcp` | Consent step for connecting an AI client (e.g. Claude, ChatGPT) to the app's MCP server | [mcp.md](references/mcp.md) |
+| `payments` / `asServiceRole.payments` | Checkouts, purchases, refunds, and subscriptions (Stripe/PayPal/Base44 Payments); `@base44/sdk/iap` adds Apple in-app purchases | [payments.md](references/payments.md) |
 | `analytics` | Track custom events and user activity | [analytics.md](references/analytics.md) |
 | `appLogs` | Log user activity in app | [app-logs.md](references/app-logs.md) |
 | `app` | Read the app's own public settings (visibility) | [app.md](references/app.md) |
@@ -160,7 +161,8 @@ Base44 SDK has unique method names. Do NOT assume patterns from Firebase, Supaba
 | `asServiceRole.connectors` | Shared/app-scoped OAuth tokens and metered connector calls (service role only) | [connectors.md](references/connectors.md) |
 | `asServiceRole.sso` | SSO token generation (service role only) | [sso.md](references/sso.md) |
 | `asServiceRole.browser` | Remote browser automation sessions (service role only) | [browser.md](references/browser.md) |
-| `asServiceRole.voice` | Live voice sessions, beta (service role only) | [voice.md](references/voice.md) |
+| `asServiceRole.liveSessions` | Live voice/video sessions (service role only) — supersedes `voice`, adds video | [live-sessions.md](references/live-sessions.md) |
+| `asServiceRole.voice` | Live voice sessions, beta (service role only) — see `liveSessions` for the newer module | [voice.md](references/voice.md) |
 
 For client setup and authentication modes, see [client.md](references/client.md).
 
@@ -265,8 +267,11 @@ const base44 = createClient({
 - Look up the current user's own purchases → `payments.listPurchases()`
 - Refund a payment or change a subscription → `asServiceRole.payments.refund()` / `cancelSubscription()` / `pauseSubscription()` / `resumeSubscription()` (backend only)
 
-**Live voice?**
-- Voice conversation between an app user and an AI agent using the app's tools → `asServiceRole.voice.createSession()` (backend only, beta) — see [voice.md](references/voice.md)
+**Live voice or video?**
+- Voice (or voice+video) conversation between an app user and an AI agent using the app's tools → `asServiceRole.liveSessions.create()` (backend only; audio-only can also use the older `asServiceRole.voice.createSession()`) — see [live-sessions.md](references/live-sessions.md) and [voice.md](references/voice.md)
+
+**Connecting an external AI client (Claude, ChatGPT) over MCP?**
+- Build the consent page an AI client is sent to when it asks for access → `mcp.getConsentInfo()` / `mcp.respondToConsent()` (frontend, user authentication mode) — see [mcp.md](references/mcp.md)
 
 **Tracking and analytics?**
 - Track custom events → `analytics.track()`
@@ -288,12 +293,15 @@ const pendingTasks = await base44.entities.Task.filter(
 
 ### Protected Routes (check auth)
 
+`auth.me()` rejects (doesn't resolve `null`) when there's no authenticated user:
+
 ```javascript
-const user = await base44.auth.me();
-if (!user) {
+try {
+  const user = await base44.auth.me();
+  // ... continue with the authenticated user
+} catch {
   // Navigate to your custom login page
   navigate('/login', { state: { returnTo: window.location.pathname } });
-  return;
 }
 ```
 
@@ -385,6 +393,8 @@ const token = await base44.asServiceRole.connectors.getAccessToken("slack");
 | `asServiceRole.connectors` (shared/app OAuth, metered calls) | No | Yes |
 | `asServiceRole.sso` | No | Yes |
 | `asServiceRole.browser` | No | Yes |
+| `mcp` | Yes | Yes |
+| `asServiceRole.liveSessions` | No | Yes |
 | `asServiceRole.voice` (beta) | No | Yes |
 
 Backend functions `export default` an async request handler and use `createClientFromRequest(req)` to get a properly authenticated client.

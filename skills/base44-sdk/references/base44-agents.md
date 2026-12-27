@@ -381,7 +381,7 @@ interface ModelFilterParams {
 ```typescript
 /** Agents module for managing AI agent conversations. */
 interface AgentsModule {
-  /** Gets all conversations from all agents in the app. */
+  /** Gets the current user's conversations with all agents in the app. */
   getConversations(): Promise<AgentConversation[]>;
 
   /** Gets a specific conversation by ID, with its most recent messages (up to a size limit) plus the first user message, including full tool call results. */

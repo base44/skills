@@ -59,7 +59,7 @@ const response = await base44.integrations.Core.InvokeLLM({
 
 **Parameters:**
 - `prompt` (string, required): The prompt text to send to the model
-- `model` (string, optional): Override the app-level model setting for this call. One of: `gemini_3_8_flash`, `gpt_6_luna`, `claude-sonnet-5`, `claude_opus_5_5`, `gpt_6_sol`, `gpt_6_astra`, `claude_fable_5_1`, `glm_5_2`, `gemini_3_1_pro`, `gpt_5_4`, `claude_sonnet_4_6`, `claude_opus_4_6`, `claude_opus_4_7`, `claude_opus_4_8`, `claude_opus_5`, `gpt_5_6_terra`, `gpt_5_6_sol`, `gpt_5_6_luna`
+- `model` (string, optional): Override the app-level model setting for this call. One of: `gemini_3_8_flash`, `gpt_6_luna`, `claude-sonnet-5`, `claude_opus_5_5`, `gpt_6_sol`, `gpt_6_astra`, `claude_fable_5_1`, `glm_5_2`, `claude_fable_5_2`, `gpt_6_2_sol`, `gpt_6_2_astra`, `gpt_6_3_astra`, `gemini_3_1_pro`, `gpt_5_4`, `claude_sonnet_4_6`, `claude_opus_4_6`, `claude_opus_4_7`, `claude_opus_4_8`, `claude_opus_5`, `gpt_5_6_terra`, `gpt_5_6_sol`, `gpt_5_6_luna`
 - `add_context_from_internet` (boolean, optional): If true, uses Google Search/Maps/News for real-time context. Default `false`
 - `response_json_schema` (object, optional): JSON schema for structured output
 - `file_urls` (string[], optional): URLs of uploaded files for context. Don't use together with `add_context_from_internet`
@@ -88,6 +88,8 @@ const { url } = await base44.integrations.Core.GenerateImage({
 **Parameters:**
 - `prompt` (string, required): Description of the image. When passing `existing_image_urls`, describe what to do with the reference images instead
 - `existing_image_urls` (string[], optional): URLs of images to use as references (edit, style match, visual context). Unreadable images are skipped; if none can be read, the request fails
+
+Images are generated as PNG files at approximately 1024px on the shorter side (exact dimensions vary by aspect ratio). Prompts that violate the AI provider's content policy are refused. To choose the model, aspect ratio, resolution, or quality, use the [AI Gateway image endpoints](ai-gateway.md#generate-and-edit-images) instead.
 
 ### SendEmail
 
@@ -142,6 +144,16 @@ const { file_url } = await base44.integrations.Core.UploadFile({
 console.log(file_url); // https://...uploaded_file.pdf
 ```
 
+### UploadPublicFile
+
+Uploads a public file and returns its URL. Same parameters and result as `UploadFile` — anyone with the URL can open the file. Prefer this name in new code; `UploadFile` is the same operation under its original name.
+
+```javascript
+const { file_url } = await base44.integrations.Core.UploadPublicFile({
+  file: fileInput.files[0]
+});
+```
+
 ### UploadPrivateFile
 
 Upload files to private storage that requires a signed URL to access.
@@ -175,6 +187,10 @@ const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({
 - `file_uri` (string, required): URI from UploadPrivateFile
 - `expires_in` (number, optional): Expiration time in seconds, from 60 to 3600 (default: 300)
 
+**Throws:** a `Base44Error` with one of these `code` values:
+- `private_file_check_unavailable` — the server couldn't verify access to the private file.
+- `storage_unavailable` — the file couldn't be signed right now.
+
 ### ExtractDataFromUploadedFile
 
 Extract structured data from uploaded files using AI.
@@ -198,6 +214,46 @@ const result = await base44.integrations.Core.ExtractDataFromUploadedFile({
 });
 console.log(result); // { invoice_number: "INV-12345", total_amount: 1250.00, ... }
 ```
+
+### SetFilesVisibility (Service Role Only)
+
+Makes up to 20 of the app's public files private in one call. Use this when your app stored files with `UploadFile`/`UploadPublicFile` that shouldn't be public, such as documents app users uploaded. Each file moves to private storage and its public copy is deleted, so its old URL stops working. Use the returned `file_uri` with `CreateFileSignedUrl` to give access to it afterward — records that still hold the old URL aren't updated automatically, so save the new `file_uri` in their place.
+
+Each file gets its own result; a file that can't be moved doesn't stop the others. Calling again with a URL that was already moved is safe.
+
+```javascript
+// Backend function, service role required
+const { results } = await base44.asServiceRole.integrations.Core.SetFilesVisibility({
+  file_urls: documents.map((doc) => doc.file_url),
+  visibility: "private",
+});
+
+for (const [i, result] of results.entries()) {
+  if (result.error) {
+    console.error(`Couldn't move ${result.file_url}: ${result.error.message}`);
+    continue;
+  }
+  await base44.asServiceRole.entities.Document.update(documents[i].id, {
+    file_url: null,
+    file_uri: result.file_uri,
+  });
+}
+```
+
+**Parameters:**
+- `file_urls` (string[], required): URLs of the app's public files to change, as `UploadFile()`/`UploadPublicFile()` returned them. Send between 1 and 20 URLs
+- `visibility` (`'private'`, required): The visibility to set. Only `'private'` is supported
+
+**Returns:** `Promise<{ results }>` — one result per URL sent, in the same order. Each result has `file_url`, and either `file_uri` (moved successfully) or `error` (couldn't be moved), never both.
+
+**Errors per file** (`error.code`):
+- `unsupported_file` — the URL isn't a public file this app stores with Base44.
+- `file_too_large` — the file is over 40 MB; upload it again with `UploadPrivateFile()` instead.
+- `move_failed` — file storage couldn't move the file; send the same URL again.
+
+**Throws:** a `Base44Error` with one of these `code` values:
+- `service_role_required` — the client isn't using service role authentication.
+- `qa_not_checked` — the call came from a Tester QA check, which doesn't make files private.
 
 ## Custom Integrations
 
@@ -274,12 +330,23 @@ const response = await base44.integrations.custom.call(
 ### Core Integration Parameters
 
 ```typescript
+/**
+ * Function signature for calling an integration endpoint. If any parameter is a File
+ * object, the request is sent as multipart/form-data; otherwise as JSON.
+ */
+type IntegrationEndpointFunction = (data: Record<string, any>) => Promise<any>;
+
+/** A package of integration endpoints, indexed by endpoint name. Both Core and custom implement this. */
+type IntegrationPackage = {
+  [endpointName: string]: IntegrationEndpointFunction;
+};
+
 /** Parameters for the InvokeLLM function. */
 interface InvokeLLMParams {
   /** The prompt text to send to the model. */
   prompt: string;
   /** Optional model override for this call (app-level model setting is used otherwise). */
-  model?: 'gemini_3_8_flash' | 'gpt_6_luna' | 'claude-sonnet-5' | 'claude_opus_5_5' | 'gpt_6_sol' | 'gpt_6_astra' | 'claude_fable_5_1' | 'glm_5_2' | 'gemini_3_1_pro' | 'gpt_5_4' | 'claude_sonnet_4_6' | 'claude_opus_4_6' | 'claude_opus_4_7' | 'claude_opus_4_8' | 'claude_opus_5' | 'gpt_5_6_terra' | 'gpt_5_6_sol' | 'gpt_5_6_luna';
+  model?: 'gemini_3_8_flash' | 'gpt_6_luna' | 'claude-sonnet-5' | 'claude_opus_5_5' | 'gpt_6_sol' | 'gpt_6_astra' | 'claude_fable_5_1' | 'glm_5_2' | 'claude_fable_5_2' | 'gpt_6_2_sol' | 'gpt_6_2_astra' | 'gpt_6_3_astra' | 'gemini_3_1_pro' | 'gpt_5_4' | 'claude_sonnet_4_6' | 'claude_opus_4_6' | 'claude_opus_4_7' | 'claude_opus_4_8' | 'claude_opus_5' | 'gpt_5_6_terra' | 'gpt_5_6_sol' | 'gpt_5_6_luna';
   /** If true, uses Google Search/Maps/News for real-time context. Default false. */
   add_context_from_internet?: boolean;
   /** JSON schema for structured output. If provided, returns object instead of string. */
@@ -375,6 +442,38 @@ interface CreateFileSignedUrlResult {
   /** Temporary signed URL to access the file. */
   signed_url: string;
 }
+
+/** Parameters for SetFilesVisibility. Service role only. */
+interface SetFilesVisibilityParams {
+  /** URLs of the app's public files to change, as UploadFile()/UploadPublicFile() returned them. 1 to 20 URLs. */
+  file_urls: string[];
+  /** The visibility to set. Only 'private' is supported. */
+  visibility: "private";
+}
+
+/** Why SetFilesVisibility couldn't move one file. */
+interface SetFilesVisibilityError {
+  /** unsupported_file: not a public Base44-stored file. file_too_large: over 40 MB, use UploadPrivateFile instead. move_failed: storage error, retry with the same URL. */
+  code: "unsupported_file" | "file_too_large" | "move_failed";
+  /** Readable explanation. Branch on code, not this text. */
+  message: string;
+}
+
+/** The outcome for one file sent to SetFilesVisibility. */
+interface SetFilesVisibilityFileResult {
+  /** The URL you sent for this file. */
+  file_url: string;
+  /** URI of the file in private storage, used with CreateFileSignedUrl(). null when the file couldn't be moved. */
+  file_uri: string | null;
+  /** Why the file couldn't be moved, or null when it was. */
+  error: SetFilesVisibilityError | null;
+}
+
+/** Result from SetFilesVisibility. */
+interface SetFilesVisibilityResult {
+  /** One result per URL you sent, in the same order. */
+  results: SetFilesVisibilityFileResult[];
+}
 ```
 
 ### CoreIntegrations
@@ -385,10 +484,14 @@ interface CoreIntegrations {
   InvokeLLM(params: InvokeLLMParams): Promise<string | object>;
   GenerateImage(params: GenerateImageParams): Promise<GenerateImageResult>;
   UploadFile(params: UploadFileParams): Promise<UploadFileResult>;
+  /** Same operation as UploadFile, under its newer, clearer name. */
+  UploadPublicFile(params: UploadFileParams): Promise<UploadFileResult>;
   SendEmail(params: SendEmailParams): Promise<any>;
   ExtractDataFromUploadedFile(params: ExtractDataFromUploadedFileParams): Promise<object>;
   UploadPrivateFile(params: UploadPrivateFileParams): Promise<UploadPrivateFileResult>;
   CreateFileSignedUrl(params: CreateFileSignedUrlParams): Promise<CreateFileSignedUrlResult>;
+  /** Service role only. Makes up to 20 public files private in one call. */
+  SetFilesVisibility(params: SetFilesVisibilityParams): Promise<SetFilesVisibilityResult>;
 }
 ```
 
@@ -441,7 +544,8 @@ type IntegrationsModule = {
   Core: CoreIntegrations;
   /** Custom integrations module. */
   custom: CustomIntegrationsModule;
-  /** Additional integration packages (dynamic). */
-  [packageName: string]: any;
+} & {
+  /** Additional integration packages (dynamic), including any added in the future. */
+  [packageName: string]: IntegrationPackage;
 };
 ```

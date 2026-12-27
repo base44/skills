@@ -14,6 +14,7 @@ There are two connector types, by whether the token is shared across the app or 
 - [App User Connectors (`base44.connectors`)](#app-user-connectors-base44connectors)
 - [Service Role Connectors (`base44.asServiceRole.connectors`)](#service-role-connectors-base44asserviceroleconnectors)
 - [Metered Connectors](#metered-connectors)
+- [Dynamic Types](#dynamic-types)
 - [Available Connectors](#available-connectors)
 - [Type Definitions](#type-definitions)
 
@@ -176,6 +177,10 @@ Cost varies by endpoint, sometimes sharply for the same connector — avoid call
 
 ---
 
+## Dynamic Types
+
+In a TypeScript project, you can generate types from your app's connector configurations to get autocomplete on integration type names when calling `getConnection()`. The CLI's `types generate` command fills `ConnectorIntegrationTypeRegistry`, and `ConnectorIntegrationType` then resolves to a union of its keys instead of plain `string`. Use the **base44-cli** skill for how to run `types generate`.
+
 ## Available Connectors
 
 Use the integration type with `getConnection()`/`callApi()` for platform connectors, or the connector ID with `getWorkspaceConnection()`/`getCurrentAppUserConnection()` for workspace-registered/app user connectors.
@@ -258,11 +263,17 @@ Run `npx base44 connectors list-available` from the CLI to see all available typ
 ## Type Definitions
 
 ```typescript
+/** Registry of connector integration type names. Filled by `types generate`; see Dynamic Types above. */
+interface ConnectorIntegrationTypeRegistry {}
+
 /**
  * The type of external integration/connector (for service role connectors).
- * Examples: 'googlecalendar', 'slack', 'github', 'notion', etc.
+ * Resolves to a union of ConnectorIntegrationTypeRegistry's keys once generated
+ * (e.g. 'googlecalendar' | 'slack' | 'github' | 'notion' | ...), or plain string otherwise.
  */
-type ConnectorIntegrationType = string;
+type ConnectorIntegrationType = keyof ConnectorIntegrationTypeRegistry extends never
+  ? string
+  : keyof ConnectorIntegrationTypeRegistry;
 
 /** Connection details returned by getConnection() / getWorkspaceConnection(). */
 interface ConnectorConnectionResponse {

@@ -9,8 +9,8 @@ Compact method signatures for all SDK modules. **Verify against this before writ
 ```
 loginViaEmailPassword(email, password, turnstileToken?) → Promise<{access_token, user}>
 loginWithProvider('google' | 'microsoft' | 'facebook' | 'apple' | 'sso', fromUrl?) → void
-me() → Promise<User | null>
-updateMe(data) → Promise<User>               // Record<string, any>; id/email/full_name/created_by/collaborator_role immutable; role needs editor access
+me() → Promise<User>                         // rejects (doesn't resolve null) when there's no authenticated user; check hasToken() first or catch the rejection
+updateMe(data) → Promise<User>               // Record<string, any>; id/email/full_name/created_date/updated_date/created_by/collaborator_role immutable; role needs editor access
 isAuthenticated() → Promise<boolean>
 hasToken() → boolean                         // token present on client, not verified; true even if expired
 logout(redirectUrl?) → void
@@ -71,16 +71,17 @@ fetch(path, init?) → Promise<Response>   // low-level, for streaming/custom me
 
 ```
 InvokeLLM({prompt, model?, add_context_from_internet?, response_json_schema?, file_urls?}) → Promise<string | object>
-GenerateImage({prompt, existing_image_urls?}) → Promise<{url}>   // existing_image_urls: edit/reference existing images
-GenerateSpeech({text, voice?, language_code?}) → Promise<{url}>   // stored MP3; voices river (default), honey, sunny, storm, spark; ≤5,000 chars
+GenerateImage({prompt, existing_image_urls?}) → Promise<{url}>   // existing_image_urls: edit/reference existing images; PNG, ~1024px shorter side
+GenerateSpeech({text, voice?, language_code?}) → Promise<{url}>   // stored MP3; voices river (default), honey, sunny, storm, spark; ≤5,000 chars — not in the typed CoreIntegrations interface, verify before relying on it (see ai-gateway.md)
+UploadFile({file}) / UploadPublicFile({file}) → Promise<{file_url}>   // same operation; UploadPublicFile is the newer name
 SendEmail({to, subject, body?, html?, text?, from_name?, attachments?}) → Promise<any>  // set at least one of body/html/text; attachments: up to 5 files, 5MB each/10MB total
-UploadFile({file}) → Promise<{file_url}>
 UploadPrivateFile({file}) → Promise<{file_uri}>
 CreateFileSignedUrl({file_uri, expires_in?}) → Promise<{signed_url}>
 ExtractDataFromUploadedFile({file_url, json_schema}) → Promise<object>
+SetFilesVisibility({file_urls, visibility: "private"}) → Promise<{results}>   // service role only; up to 20 files, each gets its own result/error
 ```
 
-Also available as `base44.asServiceRole.integrations.*` with elevated permissions.
+Also available as `base44.asServiceRole.integrations.*` with elevated permissions (`SetFilesVisibility` requires it).
 
 **AI surface:** single call, no tools → `InvokeLLM`; chat product for users → `base44.agents`; task-with-tools agent (code) → `aiGateway`; one default image → `GenerateImage`; simple text-to-video → `GenerateVideo`; multiple/configured/edited images or advanced video → `aiGateway`; text-to-speech → [browser/Core/gateway selection](ai-gateway.md#generate-speech); classify/score/route → `aiGateway` Jev (see below).
 
@@ -108,27 +109,43 @@ call(slug, operationId, {payload?, pathParams?, queryParams?}?) → Promise<{suc
 ## Payments (`base44.payments.*`)
 
 ```
-preloadCheckout('paypal' | 'stripe') → Promise<void>                                   # never rejects; call early
-mountCheckout(element, checkout, {onComplete?, onCancel?, onError?}?) → Promise<CheckoutMount>   # browser only
+preloadCheckout('paypal' | 'stripe' | 'wix') → Promise<void>                           # never rejects; call early; 'wix' for Base44 Payments
+mountCheckout(element, checkout, {onComplete?, onCancel?, onError?, onReadyChange?}?) → Promise<CheckoutMount>   # browser only; onReadyChange/mount.pay() are Base44 Payments-only
 completeCheckout(checkoutId) → Promise<{checkout_id, status: 'paid'|'pending'}>         # PayPal only
 listPurchases({checkout_id?, subscription_id?, limit?, cursor?}?) → Promise<{items, next_cursor}>  # current user only
 ```
 
 **Backend (`base44.asServiceRole.payments.*`)** — only place checkouts can be created:
 ```
-createCheckout({items, currency?, success_path, cancel_path?, buyer?, metadata?, idempotency_key?, presentation?, shipping?}) → Promise<CreateCheckoutResult>
+createCheckout({items, currency?, success_path, cancel_path?, buyer?, metadata?, idempotency_key?, presentation?, shipping?, billing?, tax?, discount?}) → Promise<CreateCheckoutResult>
+  // billing/tax/discount: Base44 Payments embedded only (discount also works for PayPal one-time)
 listPurchases({..., buyer_email?}?) → Promise<ListPurchasesResult>    # any buyer, includes metadata
 refund({payment_id, amount, idempotency_key}) → Promise<RefundResult>
 cancelSubscription(subscriptionId, {at_period_end?}?) / pauseSubscription(subscriptionId) / resumeSubscription(subscriptionId) → Promise<SubscriptionResult>
 ```
 
-One provider per app: Stripe (redirect+embedded, refunds, cancel now/period-end, pause/resume) | PayPal (embedded only, refunds, cancel now only, pause/resume) | Base44 Payments/Wix (redirect+embedded for one-time payments, refunds, cancel now/period-end, pause/resume). See [payments.md](payments.md).
+One provider per app: Stripe (redirect+embedded, refunds, cancel now/period-end, pause/resume) | PayPal (embedded only, refunds, cancel now only, pause/resume) | Base44 Payments/Wix (redirect+embedded for one-time payments, embedded subscriptions unsupported, refunds, cancel now/period-end, pause/resume). See [payments.md](payments.md).
+
+**In-app purchases (`@base44/sdk/iap`, backend only):** `withIap(base44, config)` adds `base44.payments.iap` — `getAccountToken()`, `fulfillPurchase({signedTransaction})`, `getEntitlements(options?)`, `handleNotification({signedPayload})`. See [payments.md](payments.md#in-app-purchases-base44sdkiap).
+
+---
+
+## Live Sessions (`base44.asServiceRole.liveSessions.*`)
+
+**Backend only. Supersedes `voice` below — same mechanics, adds video.**
+
+```
+create({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceModel?, agentModel?, voice?, initialMessages?, video?}) → Promise<{sessionId, sdp, expiresAt, environment}>
+end(sessionId) → Promise<void>
+```
+
+`video: true` requires the SDP offer to carry a video track (and vice versa); billed at the video rate for the whole session. Everything else is identical to `voice`. See [live-sessions.md](live-sessions.md).
 
 ---
 
 ## Voice (`base44.asServiceRole.voice.*`)
 
-**Backend only, beta.**
+**Backend only, beta. See Live Sessions above for the newer module.**
 
 ```
 createSession({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceModel?, agentModel?, voice?, initialMessages?}) → Promise<{sessionId, sdp, expiresAt, environment}>
@@ -136,6 +153,19 @@ endSession(sessionId) → Promise<void>
 ```
 
 Frontend client creates a WebRTC SDP offer and posts it to a backend function; `createSession()` returns the SDP answer. Audio flows directly between frontend client and model — your backend never touches it. See [voice.md](voice.md).
+
+---
+
+## MCP (`base44.mcp.*`)
+
+**Frontend, user authentication mode only.** The consent page for connecting an AI client (e.g. Claude, ChatGPT) to the app's MCP server.
+
+```
+getConsentInfo(ctx) → Promise<McpConsentInfo>                        # ctx from the consent page URL
+respondToConsent(ctx, 'approve' | 'deny') → Promise<{redirect_url}>  # single-use handle
+```
+
+Unrelated to `mcpProfileId` (used by `liveSessions`/`voice` to select a voice agent's tools) — this module handles a human approving an AI client's access. See [mcp.md](mcp.md).
 
 ---
 

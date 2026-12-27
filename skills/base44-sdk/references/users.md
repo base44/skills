@@ -56,13 +56,11 @@ The `role` parameter must be one of:
 
 - **Email invitation**: The invited user receives an email with a link to join the app
 - **Duplicate handling**: Inviting an existing user will re-send the invitation
-- **Also available in auth**: `base44.auth.inviteUser()` provides the same functionality
-- **Role validation**: Only `"user"` or `"admin"` are accepted
+- **Role validation**: `base44.users.inviteUser()` accepts only `"user"` or `"admin"`, and throws `Error('Invalid role: "${role}". Role must be either "user" or "admin".')` for anything else
+- **Not the same as `auth.inviteUser()`**: `base44.auth.inviteUser()` looks similar but calls a different endpoint (`/apps/{appId}/users/invite-user` vs. this module's `/apps/{appId}/runtime/users/invite-user`) and performs no client-side role validation — its `role` parameter is a plain `string`. Prefer `base44.users.inviteUser()`; don't treat the two as interchangeable.
 
 ```javascript
-// These are equivalent:
 await base44.users.inviteUser("newuser@example.com", "user");
-await base44.auth.inviteUser("newuser@example.com", "user");
 ```
 
 ## Type Definitions

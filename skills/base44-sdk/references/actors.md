@@ -339,6 +339,9 @@ interface ActorSubscription {
   unsubscribe(): void;
 }
 
+/** Every actor name known to the registries, typed or just name-complete. */
+type AllActorNames = keyof ActorRegistry | keyof ActorNameRegistry;
+
 /** Resolve a name to its message types via ActorRegistry; `unknown` if untyped. */
 type ToClientFor<N extends string> =
   N extends keyof ActorRegistry ? ActorRegistry[N]["toClient"] : unknown;
@@ -357,10 +360,17 @@ interface Connection<N extends string = string> {
   close(): void;
 }
 
+/** A single method call: args is optional when the method's declared arg type allows undefined. */
+type ActorMethodCall<F> = F extends (args: infer A, ...rest: never[]) => infer R
+  ? undefined extends A
+    ? (args?: A) => Promise<Awaited<R>>
+    : (args: A) => Promise<Awaited<R>>
+  : never;
+
 /** Resolve a name to its typed callable methods via ActorRegistry; an untyped call signature otherwise. */
 type ActorMethods<N extends string> = N extends keyof ActorRegistry
   ? ActorRegistry[N] extends { methods: infer M }
-    ? { [K in keyof M]: (args: Parameters<M[K]>[0]) => Promise<ReturnType<M[K]>> }
+    ? { [K in keyof M]: ActorMethodCall<M[K]> }
     : Record<string, (args?: unknown) => Promise<unknown>>
   : Record<string, (args?: unknown) => Promise<unknown>>;
 
@@ -381,10 +391,10 @@ interface ActorClient<N extends string = string> {
 /** A reference for server code (service role): only calls methods, no connection. */
 type ServiceRoleActorRef<N extends string = string> = ActorMethods<N>;
 
-/** `base44.asServiceRole.actors`: selects a session whose methods to call. */
+/** `base44.asServiceRole.actors`: selects a session whose methods to call. Registered names (ActorRegistry/ActorNameRegistry) get typed methods; any other name falls back to untyped. */
 type ServiceRoleActorsModule = {
-  [K in string]: (instanceId: string) => ServiceRoleActorRef<K>;
-};
+  [K in AllActorNames]: (instanceId: string) => ServiceRoleActorRef<string & K>;
+} & Record<string, (instanceId: string) => ServiceRoleActorRef>;
 ```
 
 Server-side types (`Actor`, `Conn`, `Storage`) come from the actor base class:
