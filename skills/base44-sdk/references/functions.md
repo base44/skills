@@ -226,6 +226,8 @@ export default async function (req) {
 
 ### Error Handling
 
+When a call inside the function is rate limited, return a 429 with the error's `Retry-After`, never a 500, an empty list, or a "not found", which look like a bug in the function. A 429 asks the caller to send the same request again, so a function that already did something it must not repeat returns what it finished instead.
+
 ```javascript
 import { createClientFromRequest } from "npm:@base44/sdk";
 
@@ -245,6 +247,14 @@ export default async function (req) {
     return Response.json({ order });
 
   } catch (error) {
+    if (error.status === 429) {
+      const { headers } = error.originalError?.response ?? error.response ?? error;
+      const retryAfter = headers?.get?.("retry-after") ?? "60";
+      return Response.json(
+        { error: error.message },
+        { status: 429, headers: { "Retry-After": retryAfter } }
+      );
+    }
     return Response.json(
       { error: error.message },
       { status: 500 }

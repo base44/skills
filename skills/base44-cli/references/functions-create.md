@@ -137,6 +137,14 @@ export default async function (req: Request): Promise<Response> {
     });
 
   } catch (error) {
+    if (error.status === 429) {
+      const { headers } = error.originalError?.response ?? error.response ?? error;
+      const retryAfter = headers?.get?.("retry-after") ?? "60";
+      return Response.json(
+        { error: error.message },
+        { status: 429, headers: { "Retry-After": retryAfter } }
+      );
+    }
     return Response.json(
       { error: error.message },
       { status: 500 }
@@ -227,6 +235,7 @@ For more details on deploying, see [functions-deploy.md](functions-deploy.md).
 - Configure secrets via app dashboard for API keys, and read them with `secrets.get()` from `base44:runtime`
 - Crypto is the async Web Crypto API — for Stripe webhooks use `await stripe.webhooks.constructEventAsync(...)`; the synchronous `constructEvent()` throws "SubtleCryptoProvider cannot be used in a synchronous context"
 - Make sure to handle errors gracefully and return appropriate HTTP status codes
+- When a call inside the function is rate limited, return a 429 with the error's `Retry-After`, never a 500, an empty list, or a "not found", which look like a bug in the function. A 429 asks the caller to send the same request again, so a function that already did something it must not repeat returns what it finished instead.
 
 ## Multi-File Functions
 
