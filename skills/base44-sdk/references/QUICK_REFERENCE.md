@@ -27,6 +27,31 @@ setToken(token, saveToStorage?) → void
 
 ---
 
+## Agents (`base44.agents.*`)
+
+```
+createConversation({agent_name, metadata?}) → Promise<Conversation>
+getConversations() → Promise<Conversation[]>
+getConversation(id) → Promise<Conversation | undefined>   // most recent messages + full tool call results
+listConversations({q?, sort?, limit?, skip?, fields?}) → Promise<Conversation[]>
+addMessage(conversation, {role, content, ...}) → Promise<Message>
+subscribeToConversation(id, onUpdate?) → () => void        // realtime; truncates tool call data
+getWhatsAppConnectURL(agentName) → string
+getTelegramConnectURL(agentName) → string
+```
+
+Also available as `base44.asServiceRole.agents.*` with elevated permissions. See [base44-agents.md](base44-agents.md).
+
+**Backend-only, alpha (developer preview, shape may change):**
+```
+asServiceRole.agents.sendAgentMessage(conversationId, {content, idempotencyKey?}) → Promise<{message, deliveries}>   // verbatim, no AI call
+asServiceRole.agents.sendSystemMessage(conversationId, {content, idempotencyKey?}) → Promise<{message, deliveries}>  // instruction; agent replies in its own words, spends credits
+```
+
+`content` ≤ 4,000 chars; `idempotencyKey` 1-128 chars, dedupes repeats within 24h. See [base44-agents.md#sending-a-message-as-the-agent-backend-alpha](base44-agents.md#sending-a-message-as-the-agent-backend-alpha).
+
+---
+
 ## Entities (`base44.entities.EntityName.*`)
 
 ```
@@ -108,21 +133,23 @@ call(slug, operationId, {payload?, pathParams?, queryParams?}?) → Promise<{suc
 ## Payments (`base44.payments.*`)
 
 ```
-preloadCheckout('paypal' | 'stripe') → Promise<void>                                   # never rejects; call early
-mountCheckout(element, checkout, {onComplete?, onCancel?, onError?}?) → Promise<CheckoutMount>   # browser only
+preloadCheckout('paypal' | 'stripe' | 'wix') → Promise<void>                           # never rejects; call early
+mountCheckout(element, checkout, {onComplete?, onCancel?, onError?, onReadyChange?}?) → Promise<CheckoutMount & {pay?}>   # browser only; onReadyChange/pay are Base44 Payments (Wix) only
 completeCheckout(checkoutId) → Promise<{checkout_id, status: 'paid'|'pending'}>         # PayPal only
 listPurchases({checkout_id?, subscription_id?, limit?, cursor?}?) → Promise<{items, next_cursor}>  # current user only
 ```
 
 **Backend (`base44.asServiceRole.payments.*`)** — only place checkouts can be created:
 ```
-createCheckout({items, currency?, success_path, cancel_path?, buyer?, metadata?, idempotency_key?, presentation?, shipping?}) → Promise<CreateCheckoutResult>
+createCheckout({items, currency?, success_path, cancel_path?, buyer?, metadata?, idempotency_key?, presentation?, shipping?, billing?, tax?, discount?}) → Promise<CreateCheckoutResult>
 listPurchases({..., buyer_email?}?) → Promise<ListPurchasesResult>    # any buyer, includes metadata
 refund({payment_id, amount, idempotency_key}) → Promise<RefundResult>
 cancelSubscription(subscriptionId, {at_period_end?}?) / pauseSubscription(subscriptionId) / resumeSubscription(subscriptionId) → Promise<SubscriptionResult>
 ```
 
 One provider per app: Stripe (redirect+embedded, refunds, cancel now/period-end, pause/resume) | PayPal (embedded only, refunds, cancel now only, pause/resume) | Base44 Payments/Wix (redirect+embedded for one-time payments, refunds, cancel now/period-end, pause/resume). See [payments.md](payments.md).
+
+**iOS in-app purchases (StoreKit, backend only):** `withIap(base44, config)` from `@base44/sdk/iap` adds `base44.payments.iap.{getAccountToken, fulfillPurchase, getEntitlements, handleNotification}`. See [iap.md](iap.md).
 
 ---
 
@@ -161,6 +188,36 @@ getPublicSettings() → Promise<{id, public_settings}>   // public_settings: app
 ```
 
 Throws (403) with `data.extra_data.reason` of `auth_required` or `user_not_registered` when the visitor can't access the app. See [app.md](app.md).
+
+---
+
+## MCP (`base44.mcp.*`)
+
+**User authentication mode only** — the app's own MCP consent page.
+
+```
+getConsentInfo(ctx) → Promise<{app_name, client_name, authenticated, tools, login_path}>
+respondToConsent(ctx, 'approve' | 'deny') → Promise<{redirect_url}>
+```
+
+`ctx` is the handle from the consent page's URL query string; a handle can be used once. See [mcp.md](mcp.md).
+
+---
+
+## App Connections (`base44.asServiceRole.appConnections.*`)
+
+**Backend only, service role required.** Access to resources another app in the workspace shared with this app.
+
+```
+appConnections.forApp(providerId) → AppConnection
+AppConnection.list(entity, {filter?, cursor?, limit?}?) → Promise<{items, next_cursor}>
+AppConnection.create(entity, data) → Promise<{id}>
+AppConnection.update(entity, id, data) → Promise<{id}>
+AppConnection.delete(entity, id) → Promise<{success}>
+AppConnection.invoke(name, data) → Promise<unknown>
+```
+
+The connection acts as your app, not the current user — check the current user's own permissions in your backend function. See [app-connections.md](app-connections.md).
 
 ---
 

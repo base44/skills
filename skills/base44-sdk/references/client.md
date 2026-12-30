@@ -67,6 +67,8 @@ export default async function (req) {
 }
 ```
 
+**Rate limits:** when a call inside the function is rate limited, return a `429` with the error's `Retry-After` header, never a `500`. A `500` makes the rate limit look like a crash, and the caller can't tell when to retry. See [functions.md](functions.md#error-handling) for the full pattern.
+
 ## Authentication Modes
 
 | Mode | How to Get | Permissions |
@@ -138,12 +140,14 @@ base44.connectors    // Per-user OAuth flows (UserConnectorsModule)
 base44.entities      // CRUD operations
 base44.functions     // Backend function invocation
 base44.integrations  // Third-party services
+base44.mcp           // Consent step for connecting an AI client to the app's MCP server
 base44.payments      // Checkouts, purchases, refunds, subscriptions
 base44.users         // User invitations
 
 // Service role only (backend)
 base44.asServiceRole.agents
 base44.asServiceRole.aiGateway
+base44.asServiceRole.appConnections // Resources shared by another app in the workspace (AppConnectionsModule)
 base44.asServiceRole.appLogs
 base44.asServiceRole.browser     // Remote browser automation sessions (BrowserModule)
 base44.asServiceRole.connectors  // App-scoped OAuth tokens (ConnectorsModule)
@@ -156,7 +160,7 @@ base44.asServiceRole.sso         // SSO token generation
 base44.asServiceRole.voice       // Deprecated earlier name of liveSessions (VoiceModule)
 ```
 
-`base44.app` and `base44.actors` are available at the top level only (no separate service-role variant); `base44.asServiceRole.browser`, `base44.asServiceRole.liveSessions`, and `base44.asServiceRole.voice` are service-role only (no frontend variant). See [app.md](app.md), [actors.md](actors.md), [browser.md](browser.md), [live-sessions.md](live-sessions.md), [voice.md](voice.md), [payments.md](payments.md), and [ai-gateway.md](ai-gateway.md).
+`base44.app`, `base44.mcp`, and `base44.actors` are available at the top level only (no separate service-role variant); `base44.asServiceRole.appConnections`, `base44.asServiceRole.browser`, `base44.asServiceRole.liveSessions`, and `base44.asServiceRole.voice` are service-role only (no frontend variant). See [app.md](app.md), [mcp.md](mcp.md), [actors.md](actors.md), [app-connections.md](app-connections.md), [browser.md](browser.md), [live-sessions.md](live-sessions.md), [voice.md](voice.md), [payments.md](payments.md), and [ai-gateway.md](ai-gateway.md).
 
 ## Client Methods
 
@@ -288,6 +292,8 @@ interface Base44Client {
   functions: FunctionsModule;
   /** Integrations module for calling pre-built integration methods. */
   integrations: IntegrationsModule;
+  /** MCP module for the consent step of connecting an AI client to the app's MCP server. */
+  mcp: McpModule;
   /** Payments module for checkouts and purchases. */
   payments: PaymentsModule;
 
@@ -310,6 +316,8 @@ interface Base44Client {
   readonly asServiceRole: {
     agents: AgentsModule;
     aiGateway: AiGatewayModule;
+    /** Resources shared by another app in the workspace. */
+    appConnections: AppConnectionsModule;
     appLogs: AppLogsModule;
     /** Remote browser automation sessions. */
     browser: BrowserModule;

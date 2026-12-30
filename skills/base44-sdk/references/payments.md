@@ -11,6 +11,8 @@ Accept one-time payments and subscriptions through the app's connected payment p
 - [Notes](#notes)
 - [Type Definitions](#type-definitions)
 
+> **iOS in-app purchases?** For a branded iOS app selling through Apple StoreKit instead of (or alongside) Stripe/PayPal/Base44 Payments, see [iap.md](iap.md) (`withIap()` and `base44.payments.iap`, backend only).
+
 ---
 
 ## Overview
@@ -44,7 +46,7 @@ Not every provider supports every operation:
 | Subscription cancellation | Yes, now or at period end | Yes, now only | Yes, now or at period end |
 | Subscription pause and resume | Yes | Yes | Yes |
 
-> Base44 Payments (powered by Wix) added embedded one-time checkouts, refunds, and subscription management after this reference was first written — the walkthroughs below (`mountCheckout`, `preloadCheckout`) still describe only Stripe and PayPal in detail. See the `PaymentsModule` JSDoc in the SDK source for the Wix Payment Element flow (`onReadyChange`, the mount's `pay()`) until this page covers it.
+> **Base44 Payments (Wix) embedded checkout works differently from Stripe/PayPal.** It renders the Wix Payment Element with no button of its own — add your own Pay button, enable it only while `MountCheckoutOptions.onReadyChange` reports the element is ready, and call the mount's `pay()` from the button's click handler, synchronously and before any `await`. See the example below.
 
 ---
 
@@ -67,7 +69,7 @@ Never rejects — no need to await it or catch errors. If the library fails to l
 
 | Parameter | Type | Description | Required |
 |---|---|---|---|
-| `provider` | `"paypal" \| "stripe"` | The provider the app is connected to | Yes |
+| `provider` | `"paypal" \| "stripe" \| "wix"` | The provider the app is connected to | Yes |
 
 **Returns:** `Promise<void>` — resolves once the library has loaded or failed to load.
 
@@ -92,7 +94,7 @@ Requires a browser environment; cannot be used in the backend. Rejects when: the
 |---|---|---|---|
 | `element` | `CheckoutElement` | Element to render the checkout in (e.g. `document.getElementById(...)`). Should be empty | Yes |
 | `checkout` | `MountableCheckout \| PayPalCheckoutOnClick` | Result of service-role `createCheckout()`, or a PayPal on-click spec that creates it when clicked | Yes |
-| `options` | `MountCheckoutOptions` | `onComplete`, `onCancel`, `onError` callbacks | No |
+| `options` | `MountCheckoutOptions` | `onComplete`, `onCancel`, `onError` callbacks, plus `onReadyChange` (Base44 Payments only) | No |
 
 **Returns:** `Promise<CheckoutMount>` — resolves once the checkout renders. Has `destroy()` and `setDisabled(disabled)`.
 
@@ -130,6 +132,28 @@ const mount = await base44.payments.mountCheckout(
 // Gray out the button until a required form is valid
 mount.setDisabled(!formIsValid);
 ```
+
+```javascript
+// Base44 Payments (Wix): render the payment element, then drive it with your own button
+const payButton = document.getElementById('pay-button');
+payButton.disabled = true;
+
+const mount = await base44.payments.mountCheckout(
+  document.getElementById('checkout'),
+  checkout, // result of the service-role createCheckout()
+  {
+    onReadyChange: (ready) => { payButton.disabled = !ready; },
+    onComplete: ({ status }) => navigate(status === 'paid' ? '/thank-you' : '/processing'),
+    onCancel: () => setError('Payment didn\'t go through. Try again.'),
+    onError: () => setError('Something went wrong. Please try again.'),
+  }
+);
+
+// Call pay() synchronously from the click handler, before any await.
+payButton.addEventListener('click', () => mount.pay?.());
+```
+
+`MountCheckoutOptions.onReadyChange(ready)` is Base44 Payments only — it's called with `true` once the payment element can take a payment (first after `mountCheckout()` resolves), and `false` if it stops loading. `CheckoutMount.pay()` is also Base44 Payments only — it pays with what the buyer entered in the element, and does nothing while the element isn't ready, a payment is in progress, or after a payment already succeeded or failed. `setDisabled()` is a no-op for Base44 Payments; disable your own Pay button instead.
 
 ### completeCheckout(checkoutId)
 
@@ -218,6 +242,9 @@ After creating: for a redirect checkout, send the buyer to `redirect_url`; for a
 | `params.idempotency_key` | `string` | Makes retries return the same checkout instead of creating another, 1–200 chars. Not supported for Base44 Payments or PayPal subscriptions | No |
 | `params.presentation` | `"redirect" \| "embedded"` | How the buyer pays. Defaults to `'redirect'`. PayPal apps must pass `'embedded'`. Base44 Payments supports `'embedded'` for one-time payments only, and rejects it for subscriptions with `presentation_not_supported` | No |
 | `params.shipping` | `CheckoutShipping` | Shipping address/fee. Allowed only when at least one item is `shippable`. Supported for PayPal one-time checkouts and Base44 Payments embedded checkouts; other providers/subscriptions reject with `invalid_request` | No |
+| `params.billing` | `CheckoutBilling` | Buyer's billing address, if your app collected one; omit to let the payment form ask. Supported only by Base44 Payments embedded checkouts; other providers reject with `invalid_request` | No |
+| `params.tax` | `number` | Tax, integer in minor units, added to the total. `0` or more. Supported only by Base44 Payments embedded checkouts; other providers reject with `invalid_request`. Compute it in a backend function | No |
+| `params.discount` | `number` | Discount, integer in minor units, subtracted from the total. `0` or more, must be less than the items' total (PayPal) or total+shipping+tax (Base44 Payments). Supported for PayPal one-time checkouts and Base44 Payments embedded checkouts; other providers/subscriptions reject with `invalid_request` | No |
 | `params.attribution` | `CheckoutAttribution` | Ad-click match keys for the buyer. The platform keeps them with the checkout and adds them to the purchase it reports to Meta and Google Ads when the payment completes. See [Ad attribution](#ad-attribution) | No |
 
 **Returns:** `Promise<CreateCheckoutResult>` — exactly one of `redirect_url` and `embedded` is set, depending on `presentation`.
@@ -339,7 +366,7 @@ const { items } = await base44.asServiceRole.payments.listPurchases({
 
 ### refund(params)
 
-Refunds all or part of a payment. Not supported for Base44 Payments. Retrying with the same `idempotency_key` and `amount` returns the original refund instead of refunding twice — if the call rejects with `refund_failed`, the outcome is unknown, so retry with the same values.
+Refunds all or part of a payment. Supported by all three providers. Retrying with the same `idempotency_key` and `amount` returns the original refund instead of refunding twice — if the call rejects with `refund_failed`, the outcome is unknown, so retry with the same values.
 
 | Parameter | Type | Description | Required |
 |---|---|---|---|
@@ -362,7 +389,7 @@ const refund = await base44.asServiceRole.payments.refund({
 
 ### cancelSubscription(subscriptionId, options?)
 
-Cancels a subscription, now or at the end of the current billing period. Not supported for Base44 Payments. PayPal supports canceling now only.
+Cancels a subscription, now or at the end of the current billing period. Stripe and Base44 Payments can cancel now or at period end; PayPal can only cancel immediately, so `at_period_end` isn't supported there.
 
 | Parameter | Type | Description | Required |
 |---|---|---|---|
@@ -379,7 +406,7 @@ await base44.asServiceRole.payments.cancelSubscription(subscriptionId, {
 
 ### pauseSubscription(subscriptionId)
 
-Pauses a subscription's billing. Not supported for Base44 Payments.
+Pauses a subscription's billing. Supported by all three providers.
 
 | Parameter | Type | Description | Required |
 |---|---|---|---|
@@ -393,7 +420,7 @@ await base44.asServiceRole.payments.pauseSubscription(subscriptionId);
 
 ### resumeSubscription(subscriptionId)
 
-Resumes a paused subscription's billing. Not supported for Base44 Payments.
+Resumes a paused subscription's billing. Supported by all three providers.
 
 | Parameter | Type | Description | Required |
 |---|---|---|---|
@@ -525,6 +552,12 @@ interface CheckoutShipping {
   amount?: number;
 }
 
+/** Billing address for a checkout. Base44 Payments embedded checkouts only; other providers reject it. */
+interface CheckoutBilling {
+  /** Buyer's billing address. Can differ from the shipping address. Same shape as ShippingAddress. */
+  address: ShippingAddress;
+}
+
 /** How the buyer pays: 'redirect' (hosted page) or 'embedded' (mountCheckout()). */
 type CheckoutPresentation = "redirect" | "embedded";
 
@@ -539,6 +572,12 @@ interface CreateCheckoutParams {
   idempotency_key?: string;
   presentation?: CheckoutPresentation;
   shipping?: CheckoutShipping;
+  /** Base44 Payments embedded checkouts only; other providers reject it. */
+  billing?: CheckoutBilling;
+  /** Integer in minor units, >= 0. Base44 Payments embedded checkouts only; other providers reject it. */
+  tax?: number;
+  /** Integer in minor units, >= 0. PayPal one-time checkouts and Base44 Payments embedded checkouts only. */
+  discount?: number;
   attribution?: CheckoutAttribution;
 }
 
@@ -578,7 +617,14 @@ interface PayPalEmbeddedCheckout {
   intent: "capture" | "subscription";
 }
 
-type EmbeddedCheckout = StripeEmbeddedCheckout | PayPalEmbeddedCheckout;
+/** Data the Wix Payment Element needs to render, for Base44 Payments. */
+interface WixEmbeddedCheckout {
+  provider: "wix";
+  /** May be absent, so don't rely on it. */
+  client_id?: string;
+}
+
+type EmbeddedCheckout = StripeEmbeddedCheckout | PayPalEmbeddedCheckout | WixEmbeddedCheckout;
 
 /** Result of createCheckout(). Exactly one of redirect_url/embedded is set. */
 interface CreateCheckoutResult {
@@ -623,6 +669,10 @@ interface Purchase {
   /** Always null unless called with the service role. */
   metadata?: Record<string, string> | null;
   subscription_id?: string | null;
+  /** Current state of the subscription, for Base44 Payments subscription purchases: 'active', 'paused', or 'canceled'. Null while the provider retries a renewal, or when the state couldn't be read. */
+  subscription_status?: "active" | "paused" | "canceled" | null;
+  /** When the paid period ends (ISO 8601), for an active Base44 Payments subscription. After a cancel at period end, when access ends. Null otherwise. */
+  paid_until?: string | null;
   /** Always null unless called with the service role. */
   shipping_address?: ShippingAddress | null;
   shipping_amount?: number | null;
@@ -696,12 +746,14 @@ type PaymentsErrorCode =
 
 /** Callbacks for mountCheckout(). */
 interface MountCheckoutOptions {
-  /** PayPal only, after the SDK completes the checkout. Stripe returns the buyer to success_path with a session_id query param instead. */
+  /** After the SDK completes a PayPal or Base44 Payments checkout. Stripe returns the buyer to success_path with a session_id query param instead. */
   onComplete?: (result: CompleteCheckoutResult) => void;
-  /** Buyer closed the PayPal window without paying. The button stays mounted. */
+  /** Buyer closed the PayPal window without paying, or a Base44 Payments payment didn't go through. PayPal's button stays mounted; for Base44 Payments, call pay() again. */
   onCancel?: () => void;
-  /** A mounted PayPal checkout failed, including payment_declined. The button stays mounted so the buyer can retry. */
+  /** A mounted PayPal or Base44 Payments checkout failed, including payment_declined for PayPal. The button/element stays usable so the buyer can retry — for a failed Wix Payment Element, create a new checkout and mount it instead. */
   onError?: (error: unknown) => void;
+  /** Base44 Payments only. Called with true once the payment element can take a payment (first after mountCheckout() resolves), and false if it stops loading. Enable your own Pay button only while true. */
+  onReadyChange?: (ready: boolean) => void;
 }
 
 /** An element on the page to render the checkout in, e.g. document.getElementById(). */
@@ -730,13 +782,15 @@ interface PayPalCheckoutOnClick {
 interface CheckoutMount {
   /** Removes the checkout from the page. For Stripe, mounting another checkout destroys this one automatically. */
   destroy: () => void;
-  /** Grays out PayPal's button and ignores clicks. Stripe ignores this (its own form has no single button). */
+  /** Grays out PayPal's button and ignores clicks. Stripe and Base44 Payments ignore this — disable your own Pay button instead. */
   setDisabled: (disabled: boolean) => void;
+  /** Base44 Payments only. Pays with what the buyer entered in the payment element. Call synchronously from your Pay button's click handler, before any await. No-op while not ready, mid-payment, or after a payment already finished. Never rejects. */
+  pay?: () => Promise<void>;
 }
 
 /** Payments module via base44.payments (anonymous/user auth). */
 interface PaymentsModule {
-  preloadCheckout(provider: "paypal" | "stripe"): Promise<void>;
+  preloadCheckout(provider: "paypal" | "stripe" | "wix"): Promise<void>;
   mountCheckout(
     element: CheckoutElement,
     checkout: MountableCheckout | PayPalCheckoutOnClick,
