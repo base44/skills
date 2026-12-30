@@ -1,21 +1,20 @@
 ---
 name: base44-remote-dev
 description: >-
-  Develop a Base44 app remotely from your own coding agent (Claude Code,
-  claude.ai, or any MCP client) by connecting it to the Base44 sandbox. Cloud
-  agents connect over MCP; local agents can connect over MCP or drive the same
-  sandbox with the `base44 sandbox` CLI subcommands (the CLI uses shorter
-  names — e.g. read_file is `sandbox read`, list_directory is `sandbox ls`,
-  run_command is `sandbox run`). Covers connecting/
-  authenticating, the available sandbox tools (run_command, read_file,
-  write_file, edit_file, grep, list_directory, create_checkpoint,
-  list_user_apps, and the connector tools
-  list_connectors / initiate_connector_connection), the edit→preview→verify loop, how changes
-  persist, builder/external-agent concurrency, the in-editor "Send to Coding
-  Agent" button + onboarding README URLs, and tips like reading the Vite
-  dev-server logs. Triggers on "develop my Base44 app remotely", "connect
-  Claude Code to Base44", "bring my own agent", "edit a Base44 app over MCP",
-  "Base44 sandbox MCP", or "Send to Coding Agent".
+  Connect your own coding agent (Claude Code, claude.ai, or any MCP client) to
+  a Base44 app's cloud sandbox, to develop the app remotely. Cloud agents
+  connect over MCP; local agents can connect over MCP or drive the same sandbox
+  with the `base44 sandbox` CLI subcommands. Covers connecting/authenticating,
+  the available sandbox tools (run_command, read_file, write_file, edit_file,
+  grep, list_directory, create_checkpoint, list_user_apps, and the connector
+  tools list_connectors / initiate_connector_connection), the
+  edit→preview→verify loop, how changes persist, builder/external-agent
+  concurrency, the in-editor "Send to Coding Agent" button + onboarding README
+  URLs, and tips like reading the Vite dev-server logs. For how to write
+  functions, entities, actors, and agents there, use base44-sandbox. Triggers on
+  "develop my Base44 app remotely", "connect Claude Code to Base44", "bring my
+  own agent", "edit a Base44 app over MCP", "Base44 sandbox MCP", or "Send to
+  Coding Agent".
 ---
 
 <!--
