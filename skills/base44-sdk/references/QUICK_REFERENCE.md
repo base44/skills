@@ -126,16 +126,18 @@ One provider per app: Stripe (redirect+embedded, refunds, cancel now/period-end,
 
 ---
 
-## Voice (`base44.asServiceRole.voice.*`)
+## Live sessions (`base44.asServiceRole.liveSessions.*`)
 
 **Backend only, beta.**
 
 ```
-createSession({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceModel?, agentModel?, voice?, initialMessages?}) → Promise<{sessionId, sdp, expiresAt, environment}>
-endSession(sessionId) → Promise<void>
+create({sdp, mcpProfileId, voiceInstructions, agentInstructions, voiceModel?, agentModel?, voice?, initialMessages?, video?}) → Promise<{sessionId, sdp, expiresAt, environment}>
+end(sessionId) → Promise<void>
 ```
 
-Frontend client creates a WebRTC SDP offer and posts it to a backend function; `createSession()` returns the SDP answer. Audio flows directly between frontend client and model — your backend never touches it. See [voice.md](voice.md).
+Frontend client creates a WebRTC SDP offer and posts it to a backend function; `create()` returns the SDP answer. Audio and video flow directly between frontend client and model — your backend never touches them. Pass `video: true` only when the offer has a video track. See [live-sessions.md](live-sessions.md).
+
+`base44.asServiceRole.voice` (`createSession()` / `endSession()`) is the deprecated earlier name; it still works. See [voice.md](voice.md).
 
 ---
 

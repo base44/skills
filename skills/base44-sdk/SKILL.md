@@ -160,7 +160,8 @@ Base44 SDK has unique method names. Do NOT assume patterns from Firebase, Supaba
 | `asServiceRole.connectors` | Shared/app-scoped OAuth tokens and metered connector calls (service role only) | [connectors.md](references/connectors.md) |
 | `asServiceRole.sso` | SSO token generation (service role only) | [sso.md](references/sso.md) |
 | `asServiceRole.browser` | Remote browser automation sessions (service role only) | [browser.md](references/browser.md) |
-| `asServiceRole.voice` | Live voice sessions, beta (service role only) | [voice.md](references/voice.md) |
+| `asServiceRole.liveSessions` | Live voice and video sessions, beta (service role only) | [live-sessions.md](references/live-sessions.md) |
+| `asServiceRole.voice` | Deprecated earlier name of `liveSessions` (service role only) | [voice.md](references/voice.md) |
 
 For client setup and authentication modes, see [client.md](references/client.md).
 
@@ -265,8 +266,10 @@ const base44 = createClient({
 - Look up the current user's own purchases → `payments.listPurchases()`
 - Refund a payment or change a subscription → `asServiceRole.payments.refund()` / `cancelSubscription()` / `pauseSubscription()` / `resumeSubscription()` (backend only)
 
-**Live voice?**
-- Voice conversation between an app user and an AI agent using the app's tools → `asServiceRole.voice.createSession()` (backend only, beta) — see [voice.md](references/voice.md)
+**Live voice or video?**
+- Voice conversation between an app user and an AI agent using the app's tools → `asServiceRole.liveSessions.create()` (backend only, beta) — see [live-sessions.md](references/live-sessions.md)
+- Let the agent see the user's camera or screen → same call with `video: true` and a video track in the offer
+- Existing code on `asServiceRole.voice.createSession()` → deprecated, still works; rename to `liveSessions.create()` — see [voice.md](references/voice.md)
 
 **Tracking and analytics?**
 - Track custom events → `analytics.track()`
@@ -385,6 +388,7 @@ const token = await base44.asServiceRole.connectors.getAccessToken("slack");
 | `asServiceRole.connectors` (shared/app OAuth, metered calls) | No | Yes |
 | `asServiceRole.sso` | No | Yes |
 | `asServiceRole.browser` | No | Yes |
-| `asServiceRole.voice` (beta) | No | Yes |
+| `asServiceRole.liveSessions` (beta) | No | Yes |
+| `asServiceRole.voice` (deprecated) | No | Yes |
 
 Backend functions `export default` an async request handler and use `createClientFromRequest(req)` to get a properly authenticated client.
