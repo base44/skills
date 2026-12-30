@@ -96,7 +96,19 @@ pc.ontrack = (event) => {
 const { data } = await base44.functions.invoke("startLiveSession", {
   sdp: pc.localDescription.sdp,
 });
-await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
+try {
+  await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
+} catch (error) {
+  await leave();
+  throw error;
+}
+
+// When the current user leaves, release the microphone and end the session.
+async function leave() {
+  mic.getTracks().forEach((track) => track.stop());
+  pc.close();
+  await base44.functions.invoke("endLiveSession", { sessionId: data.sessionId });
+}
 ```
 
 ## Sending video
