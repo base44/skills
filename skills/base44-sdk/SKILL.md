@@ -370,6 +370,7 @@ const token = await base44.asServiceRole.connectors.getAccessToken("slack");
 | `entities` (user's data) | Yes | Yes |
 | `auth` | Yes | Yes |
 | `agents` | Yes | Yes |
+| `asServiceRole.agents.sendAgentMessage()` / `sendSystemMessage()` (alpha) | No | Yes |
 | `functions.invoke()` | Yes | Yes |
 | `functions.fetch()` | Yes | Yes |
 | `actors` (connect to a room) | Yes | No — the actor *is* the server side |
