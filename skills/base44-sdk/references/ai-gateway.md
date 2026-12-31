@@ -95,7 +95,7 @@ Apps that restrict Core integrations (the default for new apps) also block front
 Example with the Vercel AI SDK — a background reviewer the app runs on a return request:
 
 ```javascript
-import { createClientFromRequest } from "npm:@base44/sdk@0.8.52";
+import { createClientFromRequest } from "npm:@base44/sdk";
 import { ToolLoopAgent, tool, stepCountIs, hasToolCall } from "npm:ai@7.0.16";
 import { createOpenAICompatible } from "npm:@ai-sdk/openai-compatible@3.0.5";
 import { z } from "npm:zod@4.4.3";
@@ -203,7 +203,7 @@ Video generation is an **asynchronous job** through the `openai` SDK's `videos` 
 `videos.create()` returns a job `id` right away; the video is ready later.
 
 ```javascript
-import { createClientFromRequest } from "npm:@base44/sdk@0.8.52";
+import { createClientFromRequest } from "npm:@base44/sdk";
 import OpenAI from "npm:openai@6.45.0";
 
 export default async function (req) {
@@ -442,7 +442,7 @@ own thresholds and actions in deterministic code.
 - The model id is exactly **`"jev"`**. The package README's `"jev-latest"` is rejected by the gateway.
 
 ```javascript
-import { createClientFromRequest } from "npm:@base44/sdk@0.8.52";
+import { createClientFromRequest } from "npm:@base44/sdk";
 import { experimental_evaluate as evaluate } from "npm:ai@7.0.105";
 import { createTypeSafeAi } from "npm:@ai-sdk/typesafe-ai@3.0.4";
 

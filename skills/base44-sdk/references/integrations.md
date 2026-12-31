@@ -59,7 +59,7 @@ const response = await base44.integrations.Core.InvokeLLM({
 
 **Parameters:**
 - `prompt` (string, required): The prompt text to send to the model
-- `model` (string, optional): Override the app-level model setting for this call. One of: `gemini_3_8_flash`, `gpt_6_luna`, `claude-sonnet-5`, `claude_opus_5_5`, `gpt_6_sol`, `gpt_6_astra`, `claude_fable_5_1`, `glm_5_2`, `gemini_3_1_pro`, `gpt_5_4`, `claude_sonnet_4_6`, `claude_opus_4_6`, `claude_opus_4_7`, `claude_opus_4_8`, `claude_opus_5`, `gpt_5_6_terra`, `gpt_5_6_sol`, `gpt_5_6_luna`
+- `model` (string, optional): Override the app-level model setting for this call. One of: `gemini_3_8_flash`, `gpt_6_luna`, `claude-sonnet-5`, `claude_opus_5_5`, `gpt_6_sol`, `gpt_6_astra`, `claude_fable_5_1`, `glm_5_2`, `claude_fable_5_2`, `gpt_6_2_sol`, `gpt_6_2_astra`, `gpt_6_3_astra`, `claude_opus_5_6`, `claude_sonnet_5_6`, `gemini_3_1_pro`, `gpt_5_4`, `claude_sonnet_4_6`, `claude_opus_4_6`, `claude_opus_4_7`, `claude_opus_4_8`, `claude_opus_5`, `gpt_5_6_terra`, `gpt_5_6_sol`, `gpt_5_6_luna`
 - `add_context_from_internet` (boolean, optional): If true, uses Google Search/Maps/News for real-time context. Default `false`
 - `response_json_schema` (object, optional): JSON schema for structured output
 - `file_urls` (string[], optional): URLs of uploaded files for context. Don't use together with `add_context_from_internet`
@@ -68,7 +68,9 @@ const response = await base44.integrations.Core.InvokeLLM({
 
 ### GenerateImage
 
-Create AI-generated images from text prompts, optionally using existing images as references.
+Create AI-generated images from text prompts, optionally using existing images as references. Images are generated as PNG files at approximately 1024px on the shorter side (exact dimensions vary by aspect ratio). Prompts that violate the AI provider's content policy are refused.
+
+To choose the model, aspect ratio, resolution, or quality, use the [AI Gateway image endpoints](ai-gateway.md#generate-and-edit-images) instead — `GenerateImage` always uses Base44's defaults.
 
 ```javascript
 const { url } = await base44.integrations.Core.GenerateImage({
@@ -130,9 +132,9 @@ Set at least one of `body`, `html`, or `text`.
 **Limitations:**
 - 1 credit per email (2 credits with custom domain)
 
-### UploadFile (Public)
+### UploadFile / UploadPublicFile
 
-Upload files to public storage.
+Upload files to public storage. `UploadFile` and `UploadPublicFile` take the same parameters and do the same thing — `UploadPublicFile` is the newer, clearer name; `UploadFile` is kept as an alias. Anyone with the returned URL can open the file.
 
 ```javascript
 const fileInput = document.querySelector('input[type="file"]');
@@ -140,6 +142,13 @@ const { file_url } = await base44.integrations.Core.UploadFile({
   file: fileInput.files[0]
 });
 console.log(file_url); // https://...uploaded_file.pdf
+```
+
+```javascript
+// Equivalent, using the newer name
+const { file_url } = await base44.integrations.Core.UploadPublicFile({
+  file: fileInput.files[0]
+});
 ```
 
 ### UploadPrivateFile
@@ -174,6 +183,10 @@ const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({
 **Parameters:**
 - `file_uri` (string, required): URI from UploadPrivateFile
 - `expires_in` (number, optional): Expiration time in seconds, from 60 to 3600 (default: 300)
+
+**Throws:** a `Base44Error` with one of these `code` values:
+- `private_file_check_unavailable` — the server couldn't verify access to the private file.
+- `storage_unavailable` — the file couldn't be signed right now.
 
 ### ExtractDataFromUploadedFile
 
@@ -279,7 +292,7 @@ interface InvokeLLMParams {
   /** The prompt text to send to the model. */
   prompt: string;
   /** Optional model override for this call (app-level model setting is used otherwise). */
-  model?: 'gemini_3_8_flash' | 'gpt_6_luna' | 'claude-sonnet-5' | 'claude_opus_5_5' | 'gpt_6_sol' | 'gpt_6_astra' | 'claude_fable_5_1' | 'glm_5_2' | 'gemini_3_1_pro' | 'gpt_5_4' | 'claude_sonnet_4_6' | 'claude_opus_4_6' | 'claude_opus_4_7' | 'claude_opus_4_8' | 'claude_opus_5' | 'gpt_5_6_terra' | 'gpt_5_6_sol' | 'gpt_5_6_luna';
+  model?: 'gemini_3_8_flash' | 'gpt_6_luna' | 'claude-sonnet-5' | 'claude_opus_5_5' | 'gpt_6_sol' | 'gpt_6_astra' | 'claude_fable_5_1' | 'glm_5_2' | 'claude_fable_5_2' | 'gpt_6_2_sol' | 'gpt_6_2_astra' | 'gpt_6_3_astra' | 'claude_opus_5_6' | 'claude_sonnet_5_6' | 'gemini_3_1_pro' | 'gpt_5_4' | 'claude_sonnet_4_6' | 'claude_opus_4_6' | 'claude_opus_4_7' | 'claude_opus_4_8' | 'claude_opus_5' | 'gpt_5_6_terra' | 'gpt_5_6_sol' | 'gpt_5_6_luna';
   /** If true, uses Google Search/Maps/News for real-time context. Default false. */
   add_context_from_internet?: boolean;
   /** JSON schema for structured output. If provided, returns object instead of string. */
@@ -302,15 +315,15 @@ interface GenerateImageResult {
   url: string;
 }
 
-/** Parameters for the UploadFile function. */
+/** Parameters for the UploadFile / UploadPublicFile functions. */
 interface UploadFileParams {
   /** The file object to upload. */
   file: File;
 }
 
-/** Result from UploadFile. */
+/** Result from UploadFile / UploadPublicFile. */
 interface UploadFileResult {
-  /** URL of the uploaded file. */
+  /** URL of the uploaded file. Anyone with the URL can open it. */
   file_url: string;
 }
 
@@ -384,7 +397,10 @@ interface CreateFileSignedUrlResult {
 interface CoreIntegrations {
   InvokeLLM(params: InvokeLLMParams): Promise<string | object>;
   GenerateImage(params: GenerateImageParams): Promise<GenerateImageResult>;
+  /** Alias of UploadPublicFile, kept for compatibility. Same parameters and behavior. */
   UploadFile(params: UploadFileParams): Promise<UploadFileResult>;
+  /** Uploads a public file and returns its URL. Anyone with the URL can open the file. */
+  UploadPublicFile(params: UploadFileParams): Promise<UploadFileResult>;
   SendEmail(params: SendEmailParams): Promise<any>;
   ExtractDataFromUploadedFile(params: ExtractDataFromUploadedFileParams): Promise<object>;
   UploadPrivateFile(params: UploadPrivateFileParams): Promise<UploadPrivateFileResult>;
@@ -441,7 +457,7 @@ type IntegrationsModule = {
   Core: CoreIntegrations;
   /** Custom integrations module. */
   custom: CustomIntegrationsModule;
-  /** Additional integration packages (dynamic). */
-  [packageName: string]: any;
+  /** Additional integration packages (dynamic), each a collection of endpoint functions indexed by endpoint name. */
+  [packageName: string]: IntegrationPackage;
 };
 ```

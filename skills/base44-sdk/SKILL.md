@@ -152,12 +152,15 @@ Base44 SDK has unique method names. Do NOT assume patterns from Firebase, Supaba
 | `integrations` | AI, email, file uploads, custom APIs | [integrations.md](references/integrations.md) |
 | `aiGateway` | Base44's AI gateway: code agents, images, videos, speech, and structured evaluations (Jev) | [ai-gateway.md](references/ai-gateway.md) |
 | `payments` / `asServiceRole.payments` | Checkouts, purchases, refunds, and subscriptions (Stripe/PayPal/Base44 Payments) | [payments.md](references/payments.md) |
+| `payments.iap` (via `withIap()`) | iOS in-app purchases (StoreKit) for a branded app (backend only) | [iap.md](references/iap.md) |
 | `analytics` | Track custom events and user activity | [analytics.md](references/analytics.md) |
 | `appLogs` | Log user activity in app | [app-logs.md](references/app-logs.md) |
 | `app` | Read the app's own public settings (visibility) | [app.md](references/app.md) |
+| `mcp` | Consent step for connecting an AI client (e.g. Claude) to the app's own MCP server | [mcp.md](references/mcp.md) |
 | `users` | Invite users to the app | [users.md](references/users.md) |
 | `connectors` | App user OAuth flows (start/disconnect the current user's own connection) | [connectors.md](references/connectors.md) |
 | `asServiceRole.connectors` | Shared/app-scoped OAuth tokens and metered connector calls (service role only) | [connectors.md](references/connectors.md) |
+| `asServiceRole.appConnections` | Read/write resources another app in the workspace shared with this app (service role only) | [app-connections.md](references/app-connections.md) |
 | `asServiceRole.sso` | SSO token generation (service role only) | [sso.md](references/sso.md) |
 | `asServiceRole.browser` | Remote browser automation sessions (service role only) | [browser.md](references/browser.md) |
 | `asServiceRole.liveSessions` | Live voice and video sessions, beta (service role only) | [live-sessions.md](references/live-sessions.md) |
@@ -243,6 +246,8 @@ const base44 = createClient({
 - Generate a 3D model from a prompt or image → `aiGateway` 3D models, an async job (see [ai-gateway.md](references/ai-gateway.md#generate-3d-models))
 - Classify, score, or route a record against criteria → `aiGateway` with `provider: "typesafe"` (Jev), not `InvokeLLM` with a JSON schema (see [ai-gateway.md](references/ai-gateway.md#ai-decisions-jev))
 - Build a custom agent with tools (backend, agent SDK on the AI gateway) → `aiGateway` (see [ai-gateway.md](references/ai-gateway.md))
+- Have an agent message a user from backend code, outside of the chat turn (e.g. "your order shipped") → `asServiceRole.agents.sendAgentMessage()` / `sendSystemMessage()` — alpha, backend only (see [base44-agents.md](references/base44-agents.md#sending-a-message-as-the-agent-backend-alpha))
+- Let an AI client (e.g. Claude) connect to the app's own MCP server → build a consent page with `mcp.getConsentInfo()` / `mcp.respondToConsent()` (see [mcp.md](references/mcp.md))
 
 **Custom backend logic?**
 - Run server-side code → `functions.invoke()`
@@ -260,6 +265,7 @@ const base44 = createClient({
 - Per-user OAuth (each app user's own account) → `connectors.connectAppUser()` (frontend) + `asServiceRole.connectors.getCurrentAppUserConnection()` (backend)
 - Metered third-party API calls (Base44 holds the credential) → `asServiceRole.connectors.callApi()` (backend only)
 - Remote browser automation (Playwright/Puppeteer over CDP) → `asServiceRole.browser.getSession()` (backend only)
+- Read/write a table or call a function that another app in the workspace shared with this app → `asServiceRole.appConnections.forApp(providerId)` (backend only, see [app-connections.md](references/app-connections.md))
 
 **Payments?**
 - Accept one-time payments or subscriptions → `asServiceRole.payments.createCheckout()` (backend, creates it) + `payments.mountCheckout()` (frontend, renders it) — see [payments.md](references/payments.md)
@@ -370,6 +376,7 @@ const token = await base44.asServiceRole.connectors.getAccessToken("slack");
 | `entities` (user's data) | Yes | Yes |
 | `auth` | Yes | Yes |
 | `agents` | Yes | Yes |
+| `asServiceRole.agents.sendAgentMessage()` / `sendSystemMessage()` (alpha) | No | Yes |
 | `functions.invoke()` | Yes | Yes |
 | `functions.fetch()` | Yes | Yes |
 | `actors` (connect to a room) | Yes | No — the actor *is* the server side |
@@ -382,10 +389,12 @@ const token = await base44.asServiceRole.connectors.getAccessToken("slack");
 | `analytics` | Yes | Yes |
 | `appLogs` | Yes | Yes |
 | `app` (read public settings) | Yes | Yes |
+| `mcp` (MCP connection consent) | Yes | Yes |
 | `users` | Yes | Yes |
 | `connectors` (app user OAuth: connect/disconnect) | Yes | No |
 | `asServiceRole.*` | No | Yes |
 | `asServiceRole.connectors` (shared/app OAuth, metered calls) | No | Yes |
+| `asServiceRole.appConnections` (shared app resources) | No | Yes |
 | `asServiceRole.sso` | No | Yes |
 | `asServiceRole.browser` | No | Yes |
 | `asServiceRole.liveSessions` (beta) | No | Yes |
