@@ -1,0 +1,38 @@
+name: Publish skill archives
+
+# Packs each skill directory (SKILL.md plus references) into a zip and attaches the zips to a new
+# release. The skills index on base44.com links to them: an index entry can point to one file only,
+# so a link to SKILL.md loses the references. Each release keeps its own URLs, because agents
+# reject a file that no longer matches the digest in the index.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "skills/**"
+      - ".github/workflows/publish-skill-archives.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Pack each skill
+        run: |
+          mkdir dist
+          for skill in skills/*/SKILL.md; do
+            dir=$(dirname "$skill")
+            (cd "$dir" && zip -qrX "$GITHUB_WORKSPACE/dist/$(basename "$dir").zip" .)
+          done
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "skill-archives-${GITHUB_SHA::7}" dist/*.zip \
+            --target "$GITHUB_SHA" \
+            --title "Skill archives ${GITHUB_SHA::7}" \
+            --notes "One zip per skill, built from ${GITHUB_SHA}."
