@@ -74,6 +74,30 @@ const base44 = createClient({ appId: "your-app-id" });
 await base44.auth.loginViaEmailPassword("user@example.com", "password");
 ```
 
+## TanStack Start Apps (Server Functions)
+
+A project with `src/routes/__root.jsx` and `src/lib/server-fns.js` is a TanStack Start app (the default `npx base44 create` template). The SDK API in this skill is the same there, but **where it runs** differs:
+
+- Pages read and write through **server functions** (`createServerFn` in `src/lib/server-fns.js`), not by calling `base44.entities.*` in components. Every server function and server route receives `context.getBase44()` — an SDK client acting as the visitor (entity access rules apply); `.asServiceRole` bypasses them, so authenticate the caller first (`.middleware([requireUser])` from `@/lib/auth-middleware`).
+- There are **no backend functions** (`base44/functions/`, `base44.functions.invoke`): their job is a server function or a server route (`src/routes/api/*.js`).
+- Secrets: `import { secrets } from "base44:runtime"` → `secrets.get("NAME")`, server code only.
+- The browser client (`@/api/base44Client`) is still there for auth (`base44.auth.*`, via `useAuth()` from `@/lib/AuthContext`) and browser-side uploads.
+
+```javascript
+// src/lib/server-fns.js
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+export const listTasks = createServerFn({ method: "GET" }).handler(({ context }) =>
+  context.getBase44().entities.Task.list("-created_date", 50));
+
+export const createTask = createServerFn({ method: "POST" })
+  .validator(z.object({ title: z.string().min(1).max(200) }))
+  .handler(({ data, context }) => context.getBase44().entities.Task.create(data));
+```
+
+Read the app's `AGENTS.md` and the **TanStack Start** references of the `base44-platform-*` skills (`base44-platform-backend-functions`, `base44-platform-frontend`, `base44-platform-entities`, `base44-platform-integrations-sdk`, …) before writing code. Run the app with `npx base44 dev` and open the URL it prints.
+
 ## ⚠️ CRITICAL: Do Not Hallucinate APIs
 
 **Before writing ANY Base44 code, verify method names against this table or [QUICK_REFERENCE.md](references/QUICK_REFERENCE.md).**

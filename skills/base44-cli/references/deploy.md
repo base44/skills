@@ -13,6 +13,9 @@ npx base44 deploy [options]
 | Option | Description |
 |--------|-------------|
 | `-y, --yes` | Skip confirmation prompt |
+| `--build` / `--no-build` | Build the site first (`site.buildCommand`, with the app id injected), or skip building, without asking |
+| `--git-hash <hash>` | Deploy the site by the commit the build came from, through the deployments API, and publish it. **Required for full-stack (TanStack Start) builds** |
+| `--overwrite` | With `--git-hash`: replace the static build that commit already has |
 
 ## What It Deploys
 
@@ -26,7 +29,7 @@ The command automatically detects and deploys:
 6. **Connectors** - All connector configurations in `base44/connectors/` (added and updated, never removed)
 7. **Auth Config** - Authentication settings from `base44/auth/` (if present)
 8. **Visibility** - App visibility (`public`, `private`, or `workspace`) from the `visibility` field in `base44/config.jsonc` (if set)
-9. **Site** - Built files from `site.outputDirectory` (if configured)
+9. **Site** - The built app: a full-stack build's Worker and assets (found through `.wrangler/deploy/config.json`, which `@cloudflare/vite-plugin` builds emit), or the static files in `site.outputDirectory`
 
 ## Examples
 
@@ -36,18 +39,31 @@ npx base44 deploy
 
 # Non-interactive - skip confirmation (for CI/CD or agent use)
 npx base44 deploy -y
+
+# Full-stack (TanStack Start) app: commit, then build and deploy by that commit
+git add -A && git commit -m "Describe the change"
+npx base44 deploy -y --build --git-hash $(git rev-parse HEAD)
 ```
+
+## Full-Stack Apps (TanStack Start)
+
+A full-stack build is a Cloudflare Worker plus its static assets, and it is deployed **by the commit that produced it**:
+
+1. Commit your changes (`git add -A && git commit -m "…"`). The `tanstack-start` template starts as a git repository, so there is always a `HEAD`.
+2. Run `npx base44 deploy -y --build --git-hash $(git rev-parse HEAD)`. It pushes entities and other resources, builds, uploads the Worker and only the assets the server doesn't already have, and **publishes** — the command prints the app URL.
+
+Without `--git-hash` a Worker build fails before anything ships ("A full-stack build deploys by the commit that produced it, and none was given"). Each deploy is addressed by its commit, so commit again before redeploying changed code. Secrets are not deployed from `wrangler.jsonc` or `.dev.vars`: set them with `npx base44 secrets set NAME=value`.
 
 ## Typical Workflow
 
 ```bash
 # 1. Make your changes (entities, functions, frontend code)
 
-# 2. Build the frontend (if you have one)
-npm run build
+# 2. Deploy everything, building the site first (the CLI injects the app id into the build)
+npx base44 deploy -y --build
 
-# 3. Deploy everything
-npx base44 deploy -y
+# Full-stack (TanStack Start) apps: commit first, then deploy by that commit
+npx base44 deploy -y --build --git-hash $(git rev-parse HEAD)
 ```
 
 ## What It Does
@@ -65,7 +81,7 @@ npx base44 deploy -y
    - Pushes agent configurations
    - Pushes auth configuration
    - Pushes connector configurations
-   - Uploads site files
+   - Uploads the site (by commit, then publishes it, with `--git-hash`)
 6. Handles OAuth authorization for any new connectors that require it
 7. Displays the dashboard URL and app URL (if site was deployed)
 
