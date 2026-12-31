@@ -6,10 +6,12 @@ AI agent conversations and messages via `base44.agents`.
 
 > **This module is for in-app agents** — **managed and conversational**: app users talk to the agent and the platform runs the loop. For **non-conversational task work where your code owns the loop** (triggered by an entity event, schedule, or webhook — not a chat), build a **code agent** on the AI gateway instead. See [ai-gateway.md](ai-gateway.md).
 
+> **`sendAgentMessage()` and `sendSystemMessage()` are a developer preview (alpha)** and may change. Both require service role authentication (`base44.asServiceRole.agents`) — call them from a backend function. They only work with agents that accept messages from the app.
+
 ## Contents
 - [Concepts](#concepts)
 - [Methods](#methods)
-- [Examples](#examples) (Create, Get Conversations, List, Subscribe, Send Message, WhatsApp)
+- [Examples](#examples) (Create, Get Conversations, List, Subscribe, Send Message, WhatsApp, Telegram, Send Agent Message, Send System Message)
 - [Message Structure](#message-structure)
 - [Conversation Structure](#conversation-structure)
 - [Common Patterns](#common-patterns)
@@ -31,6 +33,8 @@ AI agent conversations and messages via `base44.agents`.
 | `addMessage(conversation, message)` | `Promise<Message>` | Send a message |
 | `getWhatsAppConnectURL(agentName)` | `string` | Get WhatsApp connection URL for agent |
 | `getTelegramConnectURL(agentName)` | `string` | Get Telegram connection URL for agent |
+| `sendAgentMessage(to, params)` | `Promise<AgentAppMessageResult>` | Write a message as the agent, with no AI model run (service role only, alpha) |
+| `sendSystemMessage(to, params)` | `Promise<AgentAppMessageResult>` | Give the agent an instruction and send its reply to the user (service role only, alpha) |
 
 ## Examples
 
@@ -133,6 +137,51 @@ const telegramUrl = base44.agents.getTelegramConnectURL("support-agent");
 // When the user opens this URL, Telegram redirects them to the agent's bot
 // with an activation code that securely links their account
 console.log(telegramUrl);
+```
+
+### Send Agent Message (backend, alpha)
+
+Writes the text as the agent's next message, exactly as given — no AI model runs and no credits are spent. Requires service role authentication; call it from a backend function. Pass the agent and user to write in the conversation they used most recently with that agent in the app (a user with none gets a new one), or pass a conversation ID to write in a specific one. The message also goes to the WhatsApp or Telegram chat the user linked to the agent, unless you set `channel` to restrict delivery to one place.
+
+```javascript
+// Tell a user their order shipped
+const { message, deliveries } = await base44.asServiceRole.agents.sendAgentMessage(
+  { agentName: "support-agent", userId: order.created_by_id },
+  {
+    content: "Your order shipped today. It should arrive by Thursday.",
+    idempotencyKey: `order-shipped-${order.id}`
+  }
+);
+console.log(message.id, deliveries);
+
+// Send only to the user's WhatsApp chat — falls back to the app's chat if WhatsApp can't take it
+await base44.asServiceRole.agents.sendAgentMessage(
+  { agentName: "support-agent", userId: order.created_by_id, channel: "whatsapp" },
+  { content: "Your courier arrives in 10 minutes." }
+);
+
+// Write in a specific conversation instead of resolving it from a user
+await base44.asServiceRole.agents.sendAgentMessage(conversationId, {
+  content: "A teammate is looking into this and will reply here."
+});
+```
+
+`idempotencyKey` (1-128 characters) makes a repeat call with the same key and content return the first result within 24 hours, instead of sending the message again.
+
+### Send System Message (backend, alpha)
+
+Gives the agent an instruction and runs one turn in the user's conversation; the agent's reply becomes the next message and the user never sees the instruction. Pass the agent and user to run it in the WhatsApp or Telegram chat they linked (falling back to their most recent in-app conversation, or a new one, if they linked neither), or pass a conversation ID directly. Unlike a normal turn, the agent can only read data during this call — it can't write data or call the app's backend functions. Spends the workspace's credits like any agent turn.
+
+```javascript
+// Have the agent tell a user about a sale in its own words
+const { message } = await base44.asServiceRole.agents.sendSystemMessage(
+  { agentName: "support-agent", userId: user.id },
+  {
+    content: "Our winter sale starts today with 20% off boots. Tell the user, and mention anything from their past orders that is on sale.",
+    idempotencyKey: `winter-sale-${user.id}`
+  }
+);
+console.log(message.content);
 ```
 
 ## Message Structure
@@ -404,7 +453,66 @@ interface AgentsModule {
 
   /** Gets Telegram connection URL for an agent. */
   getTelegramConnectURL(agentName: AgentName): string;
+
+  /** Writes a message as the agent, with no AI model run. Service role only (alpha). */
+  sendAgentMessage(to: string | AgentAppMessageRecipient, params: AgentAppMessageParams): Promise<AgentAppMessageResult>;
+
+  /** Gives the agent an instruction and sends its reply to the user. Service role only (alpha). */
+  sendSystemMessage(to: string | AgentAppMessageRecipient, params: AgentAppMessageParams): Promise<AgentAppMessageResult>;
 }
 ```
 
-Also available as `base44.asServiceRole.agents` (same interface, invoked with the service role).
+Also available as `base44.asServiceRole.agents` (same interface, invoked with the service role). `sendAgentMessage()` and `sendSystemMessage()` require the service role client — call them as `base44.asServiceRole.agents.sendAgentMessage(...)` from a backend function.
+
+### AgentAppMessageParams, AgentAppMessageChannel, AgentAppMessageRecipient, AgentAppMessageDelivery, AgentAppMessageResult
+
+Types for `sendAgentMessage()` and `sendSystemMessage()`.
+
+```typescript
+/** Parameters for sendAgentMessage() and sendSystemMessage(). */
+interface AgentAppMessageParams {
+  /** The text, up to 4,000 characters. With sendAgentMessage() it's the message the user sees. With sendSystemMessage() it's the instruction for the agent, which the user never sees. */
+  content: string;
+  /** A key for retrying the call safely, 1 to 128 characters. For 24 hours, a repeat with the same key and content returns the first result without sending again or running the agent again. */
+  idempotencyKey?: string;
+}
+
+/** A place where a message that the app sent as the agent can go: the app's own chat, or the user's linked WhatsApp or Telegram chat. */
+type AgentAppMessageChannel = "app_chat" | "whatsapp" | "telegram";
+
+/** The user that sendAgentMessage() and sendSystemMessage() reach, and the agent that messages them. */
+interface AgentAppMessageRecipient {
+  /** The name of the agent. */
+  agentName: AgentName;
+  /** ID of the app user, such as the created_by_id of a record they created or the user_id that a sign-up workflow gets. */
+  userId: string;
+  /** The only place to send the message. If the user didn't link that channel or turned its messages off, or the send fails, the message goes to the app's chat instead. Defaults to the app's chat and the messaging channel the user linked to the agent. If they linked more than one, it's the one they use most. */
+  channel?: AgentAppMessageChannel;
+}
+
+/** Where a message that the app sent as the agent was delivered. */
+interface AgentAppMessageDelivery {
+  /** Where the message went. 'app_chat' for a conversation in the app, or 'whatsapp' / 'telegram' for the user's linked chat there. */
+  channel: AgentAppMessageChannel;
+  /** 'delivered' when the message is in the app's conversation, 'sent' when WhatsApp or Telegram accepted it. WhatsApp can hold a message until the user writes back if they haven't written for 24 hours, or fail to deliver it later — a message that fails later goes to the app's chat if it isn't there already. */
+  status: "delivered" | "sent";
+}
+
+/** Result of sendAgentMessage() and sendSystemMessage(). */
+interface AgentAppMessageResult {
+  /** The agent's new message in the conversation. */
+  message: {
+    id: string;
+    /** The message as the user sees it. */
+    content: string;
+    /** ISO 8601 timestamp of when the message was written. */
+    created_date: string;
+  };
+  /** ID of the conversation the message is in — the one in the app, or the channel's own conversation when the message went only there. Returned when you pass a user instead of a conversation ID. */
+  conversation_id?: string;
+  /** Every place the message went. A messaging channel is listed only if it took the message. */
+  deliveries: AgentAppMessageDelivery[];
+}
+```
+
+**Errors:** both methods reject with a `Base44Error` whose `code` is one of: `service_role_required`, `unauthenticated`, `conversation_not_found`, `agent_not_found`, `app_user_not_found`, `conversation_busy`, `agent_not_supported`, `user_not_served`, `rate_limited` (base limit 30 requests/minute, or more than 24 app messages to a conversation in 24 hours). `sendSystemMessage()` can also throw `agent_budget_spent`, `insufficient_credits`, `agent_turn_unfinished`, `hook_rejected`, and `hook_unavailable`.
