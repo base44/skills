@@ -158,6 +158,7 @@ Base44 SDK has unique method names. Do NOT assume patterns from Firebase, Supaba
 | `users` | Invite users to the app | [users.md](references/users.md) |
 | `connectors` | App user OAuth flows (start/disconnect the current user's own connection) | [connectors.md](references/connectors.md) |
 | `asServiceRole.connectors` | Shared/app-scoped OAuth tokens and metered connector calls (service role only) | [connectors.md](references/connectors.md) |
+| `asServiceRole.appConnections` | Read/write another app's shared entities and call its shared functions (service role only) | [app-connections.md](references/app-connections.md) |
 | `asServiceRole.sso` | SSO token generation (service role only) | [sso.md](references/sso.md) |
 | `asServiceRole.browser` | Remote browser automation sessions (service role only) | [browser.md](references/browser.md) |
 | `asServiceRole.liveSessions` | Live voice and video sessions, beta (service role only) | [live-sessions.md](references/live-sessions.md) |
@@ -260,6 +261,8 @@ const base44 = createClient({
 - Per-user OAuth (each app user's own account) → `connectors.connectAppUser()` (frontend) + `asServiceRole.connectors.getCurrentAppUserConnection()` (backend)
 - Metered third-party API calls (Base44 holds the credential) → `asServiceRole.connectors.callApi()` (backend only)
 - Remote browser automation (Playwright/Puppeteer over CDP) → `asServiceRole.browser.getSession()` (backend only)
+- Read/write another app's entities or call its shared function (same workspace) → `asServiceRole.appConnections.forApp(providerId)` (backend only) — see [app-connections.md](references/app-connections.md)
+- Send a message as an agent, or have it reply from an instruction, outside the user's own turn → `asServiceRole.agents.sendAgentMessage()` / `sendSystemMessage()` (backend only, developer preview) — see [base44-agents.md](references/base44-agents.md#sending-messages-as-the-app-backend)
 
 **Payments?**
 - Accept one-time payments or subscriptions → `asServiceRole.payments.createCheckout()` (backend, creates it) + `payments.mountCheckout()` (frontend, renders it) — see [payments.md](references/payments.md)
@@ -386,6 +389,7 @@ const token = await base44.asServiceRole.connectors.getAccessToken("slack");
 | `connectors` (app user OAuth: connect/disconnect) | Yes | No |
 | `asServiceRole.*` | No | Yes |
 | `asServiceRole.connectors` (shared/app OAuth, metered calls) | No | Yes |
+| `asServiceRole.appConnections` (another app's shared resources) | No | Yes |
 | `asServiceRole.sso` | No | Yes |
 | `asServiceRole.browser` | No | Yes |
 | `asServiceRole.liveSessions` (beta) | No | Yes |
