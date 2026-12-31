@@ -67,6 +67,30 @@ fetch(path, init?) → Promise<Response>   // low-level, for streaming/custom me
 
 ---
 
+## Agents (`base44.agents.*`)
+
+```
+createConversation({agent_name, metadata?}) → Promise<Conversation>
+getConversations() → Promise<Conversation[]>
+getConversation(id) → Promise<Conversation | undefined>     // most recent messages only, full tool call results
+listConversations({q?, sort?, limit?, skip?, fields?}) → Promise<Conversation[]>
+subscribeToConversation(id, onUpdate?) → () => void          // realtime; tool call data truncated
+addMessage(conversation, {role, content}) → Promise<Message>
+getWhatsAppConnectURL(agentName) → string
+getTelegramConnectURL(agentName) → string
+```
+
+Also available as `base44.asServiceRole.agents.*`.
+
+**Backend, developer preview — send/instruct outside the user's own turn:**
+```
+sendAgentMessage(to, {content, idempotencyKey?}) → Promise<{message, conversation_id?, deliveries}>   // writes content verbatim as the agent; no model run, no credits
+sendSystemMessage(to, {content, idempotencyKey?}) → Promise<{message, conversation_id?, deliveries}>   // runs one agent turn on content as an instruction (user never sees it); spends credits
+```
+`to` is `{agentName, userId}` (most recent conversation with that agent, created if none) or a conversation ID string. See [base44-agents.md](base44-agents.md#sending-messages-as-the-app-backend).
+
+---
+
 ## Integrations (`base44.integrations.Core.*`)
 
 ```
@@ -215,6 +239,23 @@ getAccessToken(integrationType) → Promise<string>                           //
 ```
 
 **Types:** Run `npx base44 connectors list-available` to see all available integration types. See [connectors.md](connectors.md).
+
+---
+
+## App Connections (`base44.asServiceRole.appConnections.*`)
+
+**Backend only, service role required.** Access to another app's resources shared with this app in the same workspace.
+
+```
+forApp(providerId) → AppConnection
+  .list(entity, {filter?, cursor?, limit?}) → Promise<{items, next_cursor}>
+  .create(entity, data) → Promise<{id}>
+  .update(entity, id, data) → Promise<{id}>
+  .delete(entity, id) → Promise<{success}>
+  .invoke(name, data) → Promise<unknown>   // shared function, no current user
+```
+
+The connection acts as your app — check the current user's permissions yourself before calling or returning data. See [app-connections.md](app-connections.md).
 
 ---
 
